@@ -2,6 +2,7 @@ import { getDb, setMeta } from "../db.js";
 import { getCurrentIssue } from "../issue.js";
 import { getProvider } from "../llm/provider.js";
 import { resolveContentLanguage } from "../locale.js";
+import { issueWindow } from "../window.js";
 import { selectIssueItems, type IssueItem } from "./select.js";
 
 /**
@@ -41,8 +42,7 @@ const seedOf = (i: IssueItem, kind: string): Seed => ({
 });
 
 function currentSeeds(): Seed[] {
-  const weekAgo = Math.floor(Date.now() / 1000) - 7 * 86400;
-  const { articles, socialPosts } = selectIssueItems(weekAgo);
+  const { articles, socialPosts } = selectIssueItems(issueWindow());
   return [...articles.map((i) => seedOf(i, "article")), ...socialPosts.map((i) => seedOf(i, "social"))];
 }
 

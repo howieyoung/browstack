@@ -11,6 +11,9 @@ export interface UIStrings {
   // section headers / stat labels
   deepReads: string;
   socialEchoes: string;
+  // shown in place of a section that has nothing this week: a friendly why, not a to-do list
+  deepReadsEmpty: string;
+  socialEchoesEmpty: string;
   weekInFigures: string;
   statDeepReads: string;
   statSocial: string;
@@ -51,6 +54,10 @@ const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep"
 const en: UIStrings = {
   deepReads: "This Week's Deep Reads",
   socialEchoes: "Social Echoes",
+  deepReadsEmpty:
+    "No deep reads this week — none of the pages you spent time on was an article or analysis worth keeping, so this space stays blank for now. The next piece you sit down and read will land here.",
+  socialEchoesEmpty:
+    "No social posts this week — nothing on your feeds made you stop and read with enough substance to keep, so this space stays blank for now. The next post that does will show up here.",
   weekInFigures: "The Week in Figures",
   statDeepReads: "deep reads",
   statSocial: "social echoes",
@@ -95,6 +102,10 @@ const en: UIStrings = {
 const zhTW: UIStrings = {
   deepReads: "本週深讀",
   socialEchoes: "社群迴響",
+  deepReadsEmpty:
+    "這週沒有收錄深度閱讀：停留較久的頁面裡，沒有值得記下的文章或分析，所以這一欄先留白。下次你坐下來讀完一篇好文章，它就會出現在這裡。",
+  socialEchoesEmpty:
+    "這週在社群上，沒有讓你停下來細讀、又值得記下的貼文，所以這一欄先留白。下次你為某則貼文駐足，它就會出現在這裡。",
   weekInFigures: "一週圖譜",
   statDeepReads: "本週深讀",
   statSocial: "社群迴響",
@@ -139,6 +150,10 @@ const zhTW: UIStrings = {
 const ja: UIStrings = {
   deepReads: "今週のじっくり読み",
   socialEchoes: "ソーシャルの残響",
+  deepReadsEmpty:
+    "今週は深読みの記事がありません。時間をかけて見たページの中に、残しておきたい記事や分析がなかったため、この欄は空けてあります。次にじっくり読んだ記事が、ここに載ります。",
+  socialEchoesEmpty:
+    "今週はソーシャルの投稿がありません。手を止めて読むほど中身のある投稿がなかったため、この欄は空けてあります。次に読み込んだ投稿が、ここに載ります。",
   weekInFigures: "数字で見る一週間",
   statDeepReads: "じっくり読み",
   statSocial: "ソーシャルの残響",
@@ -180,6 +195,10 @@ const ja: UIStrings = {
 const ko: UIStrings = {
   deepReads: "이번 주 깊이 읽은 글",
   socialEchoes: "소셜의 울림",
+  deepReadsEmpty:
+    "이번 주에는 깊이 읽은 글이 없습니다. 오래 머문 페이지 중 남겨 둘 만한 글이나 분석이 없어 이 칸은 비워 두었어요. 다음에 끝까지 읽은 좋은 글이 여기에 실립니다.",
+  socialEchoesEmpty:
+    "이번 주에는 소셜 게시물이 없습니다. 멈춰서 읽을 만큼 내용 있는 게시물이 없어 이 칸은 비워 두었어요. 다음에 읽다 멈춘 게시물이 여기에 실립니다.",
   weekInFigures: "숫자로 보는 한 주",
   statDeepReads: "깊이 읽은 글",
   statSocial: "소셜의 울림",
@@ -221,6 +240,10 @@ const ko: UIStrings = {
 const es: UIStrings = {
   deepReads: "Lecturas de fondo de la semana",
   socialEchoes: "Ecos sociales",
+  deepReadsEmpty:
+    "Esta semana no hay lecturas a fondo: entre las páginas en las que pasaste tiempo no hubo artículos ni análisis que valiera la pena guardar, así que este espacio queda en blanco. El próximo que leas con calma aparecerá aquí.",
+  socialEchoesEmpty:
+    "Esta semana no hay publicaciones sociales: ninguna te hizo detenerte a leer con suficiente contenido como para guardarla, así que este espacio queda en blanco. La próxima que lo haga aparecerá aquí.",
   weekInFigures: "La semana en cifras",
   statDeepReads: "lecturas de fondo",
   statSocial: "ecos sociales",
@@ -262,6 +285,10 @@ const es: UIStrings = {
 const fr: UIStrings = {
   deepReads: "Les lectures de fond de la semaine",
   socialEchoes: "Échos sociaux",
+  deepReadsEmpty:
+    "Pas de lecture de fond cette semaine : parmi les pages où vous avez passé du temps, aucun article ni analyse ne méritait d'être gardé, alors cet espace reste vide pour l'instant. Le prochain texte que vous lirez en entier s'affichera ici.",
+  socialEchoesEmpty:
+    "Pas de publication sociale cette semaine : aucune ne vous a arrêté assez longtemps, avec assez de fond, pour être gardée, alors cet espace reste vide pour l'instant. La prochaine qui le fera s'affichera ici.",
   weekInFigures: "La semaine en chiffres",
   statDeepReads: "lectures de fond",
   statSocial: "échos sociaux",

@@ -3,6 +3,7 @@ import path from "node:path";
 import type Database from "better-sqlite3";
 import { CONFIG } from "./config.js";
 import { getDb, getMeta } from "./db.js";
+import { issueWindow } from "./window.js";
 
 /**
  * Issues and archive: each issue has its own number, title, week range, and cover.
@@ -24,28 +25,29 @@ export function issueTitle(n: number): string {
   return n === 0 ? "創刊預覽號" : "";
 }
 
-// The current issue: reuse the latest unsent issue; if the previous one was already sent, open a new one
+// The current issue: reuse the latest unsent issue; if the previous one was already sent, open a new one.
+// Its week range follows the issue window (live: trailing 7 days; backfill: the explicit past week).
 export function getCurrentIssue(): Issue {
   const db = getDb();
   seedLegacy(db);
   const now = Math.floor(Date.now() / 1000);
-  const weekStart = now - 7 * 86400;
+  const { start: weekStart, end: weekEnd } = issueWindow();
   const latest = db
     .prepare("SELECT * FROM issues ORDER BY number DESC LIMIT 1")
     .get() as Issue | undefined;
   if (latest && latest.sent_at == null) {
     db.prepare("UPDATE issues SET week_start = ?, week_end = ? WHERE number = ?").run(
       weekStart,
-      now,
+      weekEnd,
       latest.number,
     );
-    return { ...latest, week_start: weekStart, week_end: now };
+    return { ...latest, week_start: weekStart, week_end: weekEnd };
   }
   const number = latest ? latest.number + 1 : 0;
   const issue: Issue = {
     number,
     week_start: weekStart,
-    week_end: now,
+    week_end: weekEnd,
     title: issueTitle(number),
     created_at: now,
     sent_at: null,

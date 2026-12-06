@@ -3,6 +3,7 @@ import { fetchArticle } from "../fetch/extract.js";
 import { getProvider, parseJsonReply } from "../llm/provider.js";
 import { resolveContentLanguage } from "../locale.js";
 import { normalizeTitle } from "../shared/urls.js";
+import { issueWindow, readInWindowSql } from "../window.js";
 
 /**
  * M2 enrich pipeline: knowledge classification → body backfill → summarization.
@@ -25,26 +26,25 @@ export interface EnrichmentRecord {
   summary?: { bullets: string[]; takeaway: string } | { context: string } | null;
 }
 
-const DAYS = 7;
-
+// Every query below is scoped to the issue window (live: trailing 7 days; backfill: the explicit past week).
 export function getCandidates(): Candidate[] {
-  const weekAgo = Math.floor(Date.now() / 1000) - DAYS * 86400;
+  const inWindow = readInWindowSql(issueWindow(), "p");
   const db = getDb();
-  const baseSelect = `SELECT id, kind, SUBSTR(title, 1, 280) AS title, url,
-              ROUND(active_seconds_total / 60.0, 1) AS active_min,
-              ROUND(total_duration_sec / 60.0, 1) AS minutes
-         FROM pages
-        WHERE last_seen > ? AND is_knowledge IS NULL AND published_in IS NULL
-          AND title IS NOT NULL AND LENGTH(title) > 8`;
+  const baseSelect = `SELECT p.id, p.kind, SUBSTR(p.title, 1, 280) AS title, p.url,
+              ROUND(p.active_seconds_total / 60.0, 1) AS active_min,
+              ROUND(p.total_duration_sec / 60.0, 1) AS minutes
+         FROM pages p
+        WHERE ${inWindow.sql} AND p.is_knowledge IS NULL AND p.published_in IS NULL
+          AND p.title IS NOT NULL AND LENGTH(p.title) > 8`;
 
   // Articles and social posts go into the pool first, so high-dwell unknown noise can't crowd them out
   const articleSocial = db
-    .prepare(`${baseSelect} AND kind IN ('article', 'social') ORDER BY active_seconds_total DESC, total_duration_sec DESC LIMIT 30`)
-    .all(weekAgo) as Candidate[];
+    .prepare(`${baseSelect} AND p.kind IN ('article', 'social') ORDER BY p.active_seconds_total DESC, p.total_duration_sec DESC LIMIT 30`)
+    .all(...inWindow.params) as Candidate[];
   const unknowns = (
     db
-      .prepare(`${baseSelect} AND kind = 'unknown' ORDER BY active_seconds_total DESC, total_duration_sec DESC LIMIT 60`)
-      .all(weekAgo) as Candidate[]
+      .prepare(`${baseSelect} AND p.kind = 'unknown' ORDER BY p.active_seconds_total DESC, p.total_duration_sec DESC LIMIT 60`)
+      .all(...inWindow.params) as Candidate[]
   )
     // The root path is a landing page, not a single piece of content (an unclosed homepage tab often racks up huge dwell time)
     .filter((c) => new URL(c.url).pathname !== "/")
@@ -106,14 +106,14 @@ export async function classifyCandidates(candidates: Candidate[]): Promise<Enric
 
 export async function fetchMissingContent(limit = 12): Promise<{ fetched: number; failed: number }> {
   const db = getDb();
-  const weekAgo = Math.floor(Date.now() / 1000) - DAYS * 86400;
+  const inWindow = readInWindowSql(issueWindow(), "p");
   const targets = db
     .prepare(
-      `SELECT id, url FROM pages
-        WHERE kind = 'article' AND is_knowledge = 1 AND content_text IS NULL AND last_seen > ?
-        ORDER BY active_seconds_total DESC, total_duration_sec DESC LIMIT ?`,
+      `SELECT p.id, p.url FROM pages p
+        WHERE p.kind = 'article' AND p.is_knowledge = 1 AND p.content_text IS NULL AND ${inWindow.sql}
+        ORDER BY p.active_seconds_total DESC, p.total_duration_sec DESC LIMIT ?`,
     )
-    .all(weekAgo, limit) as Array<{ id: number; url: string }>;
+    .all(...inWindow.params, limit) as Array<{ id: number; url: string }>;
   const save = db.prepare("UPDATE pages SET content_text = ?, title = COALESCE(title, ?) WHERE id = ?");
   let fetched = 0;
   let failed = 0;
@@ -135,17 +135,17 @@ export async function summarizeKnowledgePages(): Promise<number> {
   const db = getDb();
   const provider = getProvider();
   const lang = resolveContentLanguage();
-  const weekAgo = Math.floor(Date.now() / 1000) - DAYS * 86400;
+  const inWindow = readInWindowSql(issueWindow(), "p");
 
   // Articles: body (or the title as a fallback) → three bullets + one takeaway line
   const articles = db
     .prepare(
-      `SELECT id, title, content_text FROM pages
-        WHERE kind = 'article' AND is_knowledge = 1 AND summary IS NULL
-          AND published_in IS NULL AND last_seen > ?
-        ORDER BY active_seconds_total DESC, total_duration_sec DESC LIMIT 10`,
+      `SELECT p.id, p.title, p.content_text FROM pages p
+        WHERE p.kind = 'article' AND p.is_knowledge = 1 AND p.summary IS NULL
+          AND p.published_in IS NULL AND ${inWindow.sql}
+        ORDER BY p.active_seconds_total DESC, p.total_duration_sec DESC LIMIT 10`,
     )
-    .all(weekAgo) as Array<{ id: number; title: string; content_text: string | null }>;
+    .all(...inWindow.params) as Array<{ id: number; title: string; content_text: string | null }>;
   const saveSummary = db.prepare("UPDATE pages SET summary = ? WHERE id = ?");
   const demote = db.prepare("UPDATE pages SET is_knowledge = 0 WHERE id = ?");
   // Avoid duplicate work: set of titles of already-summarized knowledge articles; a key collision gets demoted instead of spending another LLM summary
@@ -191,20 +191,20 @@ export async function summarizeKnowledgePages(): Promise<number> {
     (
       db
         .prepare(
-          "SELECT title FROM pages WHERE kind = 'social' AND is_knowledge = 1 AND summary IS NOT NULL AND last_seen > ?",
+          `SELECT p.title FROM pages p WHERE p.kind = 'social' AND p.is_knowledge = 1 AND p.summary IS NOT NULL AND ${inWindow.sql}`,
         )
-        .all(weekAgo) as Array<{ title: string }>
+        .all(...inWindow.params) as Array<{ title: string }>
     ).map((p) => normalizePost(p.title)),
   );
   const posts = (
     db
       .prepare(
-        `SELECT id, title FROM pages
-        WHERE kind = 'social' AND is_knowledge = 1 AND summary IS NULL
-          AND published_in IS NULL AND last_seen > ? AND LENGTH(title) >= 40
+        `SELECT p.id, p.title FROM pages p
+        WHERE p.kind = 'social' AND p.is_knowledge = 1 AND p.summary IS NULL
+          AND p.published_in IS NULL AND ${inWindow.sql} AND LENGTH(p.title) >= 40
         LIMIT 8`,
       )
-      .all(weekAgo) as Array<{ id: number; title: string }>
+      .all(...inWindow.params) as Array<{ id: number; title: string }>
   ).filter((p) => {
     // Quality control: the same post often has multiple URLs (different share paths); demote on duplicate content
     const key = normalizePost(p.title);

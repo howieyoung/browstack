@@ -1,6 +1,7 @@
 import { isOwnSocialPost } from "../classify/ownPosts.js";
 import { getDb } from "../db.js";
 import { normalizeTitle, normalizeUrl } from "../shared/urls.js";
+import { readInWindowSql, toChromeTime, type IssueWindow } from "../window.js";
 
 /**
  * Issue item selection (preview and email share the same logic, so both versions stay consistent):
@@ -9,9 +10,8 @@ import { normalizeTitle, normalizeUrl } from "../shared/urls.js";
  * 2. Cross-issue dedup: any row whose key matches an already-published page (published_in non-null) is never selected again
  * 3. Honest "this week" signal: minutes only sum visits within the issue window (visits_log/captures),
  *    no longer lifetime totals; a single visit hitting the 20-minute cap is marked capped (displayed as "20+")
+ * The window is bounded on both ends, so a backfilled past week counts only that week's reading.
  */
-
-const CHROME_EPOCH_OFFSET_SEC = 11_644_473_600;
 
 export interface IssueItem {
   id: number;
@@ -26,27 +26,29 @@ export interface IssueItem {
   capped: number; // sqlite boolean (0/1)
 }
 
-export function selectIssueItems(weekAgo: number): { articles: IssueItem[]; socialPosts: IssueItem[] } {
+export function selectIssueItems(w: IssueWindow): { articles: IssueItem[]; socialPosts: IssueItem[] } {
   const db = getDb();
-  const weekChrome = (weekAgo + CHROME_EPOCH_OFFSET_SEC) * 1_000_000;
+  const sc = toChromeTime(w.start);
+  const ec = toChromeTime(w.end);
+  const inWindow = readInWindowSql(w, "p");
 
   const candidates = (kind: string, order: string, limit: number) =>
     db
       .prepare(
         `SELECT p.id, p.title, p.url, p.topic, p.summary, p.devices, p.total_visits,
           ROUND(COALESCE((SELECT SUM(v.duration_sec) FROM visits_log v
-                           WHERE v.page_id = p.id AND v.visit_time > ?), 0) / 60.0, 1) AS minutes,
+                           WHERE v.page_id = p.id AND v.visit_time > ? AND v.visit_time <= ?), 0) / 60.0, 1) AS minutes,
           COALESCE((SELECT MAX(v.duration_sec) FROM visits_log v
-                     WHERE v.page_id = p.id AND v.visit_time > ?), 0) >= 1200 AS capped,
+                     WHERE v.page_id = p.id AND v.visit_time > ? AND v.visit_time <= ?), 0) >= 1200 AS capped,
           ROUND(COALESCE((SELECT SUM(c.active_seconds) FROM captures c
-                           WHERE c.url = p.url AND c.captured_at > ?), 0) / 60.0, 1) AS active_min
+                           WHERE c.url = p.url AND c.captured_at > ? AND c.captured_at <= ?), 0) / 60.0, 1) AS active_min
         FROM pages p
         WHERE p.kind = ? AND p.is_knowledge = 1 AND p.summary IS NOT NULL
-          AND p.published_in IS NULL AND p.last_seen > ? AND p.title IS NOT NULL
+          AND p.published_in IS NULL AND ${inWindow.sql} AND p.title IS NOT NULL
         ORDER BY ${order}
         LIMIT ?`,
       )
-      .all(weekChrome, weekChrome, weekAgo, kind, weekAgo, limit) as IssueItem[];
+      .all(sc, ec, sc, ec, w.start, w.end, kind, ...inWindow.params, limit) as IssueItem[];
 
   // Keys of already-published content — matching keys are never selected again (covers historically unmerged tracking-param duplicates)
   const seen = new Set<string>();
