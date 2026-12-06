@@ -6,6 +6,7 @@ import { ui } from "../i18n.js";
 import { getCurrentIssue, issueDigest } from "../issue.js";
 import { resolveContentLocale } from "../locale.js";
 import { esc, safeHref } from "../shared/html.js";
+import { issueWindow } from "../window.js";
 import { selectIssueItems, type IssueItem } from "./select.js";
 
 /**
@@ -14,16 +15,14 @@ import { selectIssueItems, type IssueItem } from "./select.js";
  * The cover image will switch to a hosted URL once the real send channel (self-hosted email service) is live.
  */
 
-const DAYS = 7;
 const db = getDb();
-const now = Math.floor(Date.now() / 1000);
-const weekAgo = now - DAYS * 86400;
+const win = issueWindow(); // live: trailing 7 days; backfill: the explicit past week
 const issue = getCurrentIssue();
 const digest = issueDigest(issue.number); // This week's intro line (not shown if absent)
 const locale = resolveContentLocale();
 const t = ui(locale.code);
 
-const { articles, socialPosts } = selectIssueItems(weekAgo);
+const { articles, socialPosts } = selectIssueItems(win);
 
 // Safety: never send an empty issue (if enrich fully fails, skip this week rather than send a blank email)
 if (articles.length + socialPosts.length === 0) {
@@ -94,12 +93,16 @@ const socialHtml = socialPosts
   })
   .join("\n");
 
+// A section with nothing this week explains itself instead of showing a bare heading
+const emptySection = (text: string) =>
+  `<div style="margin-top:14px;padding:4px 0 4px 16px;border-left:2px solid ${rule};font-size:14px;line-height:1.9;color:${muted}">${esc(text)}</div>`;
+
 const html = `<!doctype html>
 <html lang="${locale.code}">
 <body style="margin:0;padding:0;background:#e6e1d5">
   <div style="max-width:600px;margin:0 auto;background:#faf6ee;font-family:${sans};color:${ink}">
     <div style="padding:32px 40px 20px;text-align:center">
-      <div style="font-family:${serif};font-size:13px;font-weight:700;color:${accent};letter-spacing:.12em">№${issue.number}${issue.number === 0 && t.inauguralTitle ? " · " + t.inauguralTitle : issue.title ? " · " + issue.title : ""} · ${t.date(weekAgo)} — ${t.date(now)}</div>
+      <div style="font-family:${serif};font-size:13px;font-weight:700;color:${accent};letter-spacing:.12em">№${issue.number}${issue.number === 0 && t.inauguralTitle ? " · " + t.inauguralTitle : issue.title ? " · " + issue.title : ""} · ${t.date(win.start)} — ${t.date(win.end)}</div>
       <div style="font-family:${serif};font-style:italic;font-weight:900;font-size:46px;line-height:1.1;margin-top:4px">Browstack</div>
       <div style="margin-top:8px;font-size:10px;letter-spacing:.45em;color:${muted};text-transform:uppercase">Your Personal Weekly Digest</div>
     </div>
@@ -110,11 +113,11 @@ const html = `<!doctype html>
     </div>
     <div style="padding:32px 40px">
       <div style="font-size:12px;letter-spacing:.4em;color:${accent};font-weight:600">01 · ${t.deepReads}</div>
-      ${articleHtml}
+      ${articles.length > 0 ? articleHtml : emptySection(t.deepReadsEmpty)}
     </div>
     <div style="padding:32px 40px;border-top:1px solid ${rule}">
       <div style="font-size:12px;letter-spacing:.4em;color:${accent};font-weight:600;margin-bottom:18px">02 · ${t.socialEchoes}</div>
-      ${socialHtml}
+      ${socialPosts.length > 0 ? socialHtml : emptySection(t.socialEchoesEmpty)}
     </div>
     <!--ARCHIVE_LINK-->
     <div style="padding:28px 40px 36px;border-top:3px double ${rule};text-align:center;font-size:11px;letter-spacing:.3em;color:${muted};line-height:2.2">

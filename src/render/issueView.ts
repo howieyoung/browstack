@@ -40,8 +40,12 @@ const hostOf = (u: string) => {
 const sourceOf = (url: string, t: UIStrings) =>
   /threads\./.test(url) ? "Threads" : /facebook\./.test(url) ? "Facebook" : /linkedin\./.test(url) ? "LinkedIn" : t.socialSource;
 
+// A section with nothing this week explains itself instead of showing a bare heading
+const emptySection = (text: string) => `<p class="section-empty">${esc(text)}</p>`;
+
 // 01 · Deep reads: grouped by topic, cards within each group, globally sequential numbering
 function renderArticles(articles: IssueItem[], t: UIStrings): string {
+  if (articles.length === 0) return emptySection(t.deepReadsEmpty);
   const topicGroups = new Map<string, IssueItem[]>();
   for (const a of articles) {
     const key = a.topic ?? t.otherTopic;
@@ -75,6 +79,7 @@ function renderArticles(articles: IssueItem[], t: UIStrings): string {
 
 // 02 · Social echoes
 function renderSocial(socialPosts: IssueItem[], t: UIStrings): string {
+  if (socialPosts.length === 0) return emptySection(t.socialEchoesEmpty);
   return socialPosts
     .map((p) => {
       const s = parseSummary<{ context?: string }>(p.summary);
@@ -120,6 +125,8 @@ const STYLE = `
   section + section { border-top: 1px solid var(--rule); }
   h2 { font-size: 13px; letter-spacing: .4em; color: var(--accent); font-weight: 600; margin-bottom: 6px; }
   .section-note { font-size: 12px; color: var(--muted); margin-bottom: 24px; line-height: 1.8; }
+  .section-empty { font-size: 14px; color: var(--muted); line-height: 1.9; max-width: 34em;
+    padding: 4px 0 4px 16px; border-left: 2px solid var(--rule); }
   .topic { font-family: "Noto Serif TC", serif; font-size: 15px; letter-spacing: .25em;
     color: var(--ink); margin: 26px 0 4px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); display: inline-block; }
 

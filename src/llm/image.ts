@@ -26,6 +26,9 @@ function getOpenAIKey(): string {
   );
 }
 
+/** The image model's safety system refused the prompt — retrying the same prompt won't help; rewrite it instead. */
+export class ImageModerationError extends Error {}
+
 export interface ImageProvider {
   readonly name: string;
   /** Generate a portrait cover image, returned as a PNG buffer */
@@ -36,7 +39,7 @@ export class OpenAIImageProvider implements ImageProvider {
   readonly name = "openai";
 
   constructor(
-    private readonly model = "gpt-image-1",
+    private readonly model = "gpt-image-2", // gpt-image-1 was retired (API 400 "does not exist" since 2026-10-24)
     private readonly size = "1024x1536",
   ) {}
 
@@ -47,7 +50,17 @@ export class OpenAIImageProvider implements ImageProvider {
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({ model: this.model, prompt, size: this.size, quality: "high" }),
     });
-    if (!res.ok) throw new Error(`OpenAI Images ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    if (!res.ok) {
+      const text = await res.text();
+      let code: string | undefined;
+      try {
+        code = (JSON.parse(text) as { error?: { code?: string } }).error?.code;
+      } catch {
+        /* not JSON */
+      }
+      const message = `OpenAI Images ${res.status}: ${text.slice(0, 300)}`;
+      throw code === "moderation_blocked" ? new ImageModerationError(message) : new Error(message);
+    }
     const data = (await res.json()) as { data: Array<{ b64_json?: string }> };
     const b64 = data.data?.[0]?.b64_json;
     if (!b64) throw new Error("No image data in the generation response");

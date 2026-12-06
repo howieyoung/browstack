@@ -2,6 +2,7 @@
 // Invoked by the launchd schedule (installed via npm run schedule:weekly, two slots per week: main run + same-day retry),
 // or run manually with npm run weekly.
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -19,6 +20,18 @@ function notify(message) {
   } catch {
     /* a failed notification doesn't affect the flow */
   }
+}
+
+// …and by email, in parallel (dist/tools/alert.js: once per failed week, re-armed by a successful issue;
+// it never throws, so an unsendable alert can't change this run's outcome)
+function emailAlert(outcome, detail = "") {
+  const entry = path.join(repoRoot, "dist", "tools", "alert.js");
+  if (!fs.existsSync(entry)) return;
+  spawnSync(process.execPath, [...nodeFlags, entry, "issue", outcome, ...(detail ? [detail] : [])], {
+    stdio: "inherit",
+    cwd: repoRoot,
+    timeout: 60_000,
+  });
 }
 
 // Idempotency guard: if this week already sent successfully → the retry slot skips outright, never sending twice
@@ -60,6 +73,7 @@ function run(label, entry, entryArgs = [], { tolerate = false } = {}) {
     notify(
       `This week's issue failed at ${label}. Common cause: expired Claude CLI credentials (run claude /login). See data/logs/weekly.log`,
     );
+    emailAlert("fail", label);
     process.exit(result.status ?? 1);
   }
 }
@@ -76,4 +90,5 @@ run("digest", "render/digest.js", [], { tolerate: true });
 // send = render the email (aborts on an empty issue), then deliver it
 run("email", "render/email.js");
 run("send", "render/send.js");
+emailAlert("ok");
 console.log(`[weekly] done — ${new Date().toString()}`);

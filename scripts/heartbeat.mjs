@@ -1,5 +1,6 @@
 // Claude CLI credential-freshness heartbeat: a tiny daily call keeps the OAuth refresh cycle active,
-// avoiding an idle-week expiry that would break publishing; alerts via Notification Center when it detects "was fine, now broken".
+// avoiding an idle-week expiry that would break publishing; alerts when it detects "was fine, now broken" —
+// a Notification Center banner every day, plus an email (dist/tools/alert.js: once, then at most every 6 days).
 //
 // Harmless for non-CLI users: silently skips if claude isn't installed; and if it never once succeeded (meaning the user is on an API key,
 // never uses the CLI) it won't alert either — only genuine credential decay bothers you.
@@ -11,6 +12,18 @@ import { fileURLToPath } from "node:url";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const okMarker = path.join(repoRoot, "data", "logs", ".heartbeat-was-ok");
 const stamp = new Date().toString();
+
+// Email side of an alert, in parallel with the notification. alert.js keeps its own state so a daily
+// failure doesn't become a daily email, and an "ok" re-arms it. Not built yet → the notification still fires.
+function emailAlert(kind, outcome, detail = "") {
+  const entry = path.join(repoRoot, "dist", "tools", "alert.js");
+  if (!fs.existsSync(entry)) return;
+  spawnSync(process.execPath, [entry, kind, outcome, ...(detail ? [detail] : [])], {
+    stdio: "inherit",
+    cwd: repoRoot,
+    timeout: 60_000,
+  });
+}
 
 // Receiver health check: if the resident serve agent is installed but 127.0.0.1:8787 is unreachable → capture data is being lost; alert that day.
 // Users without the serve agent aren't checked (avoids daily false alarms for manual-only users).
@@ -34,6 +47,9 @@ if (fs.existsSync(servePlist)) {
     } catch {
       /* ignore */
     }
+    emailAlert("receiver", "fail");
+  } else {
+    emailAlert("receiver", "ok");
   }
 }
 
@@ -73,12 +89,12 @@ if (!failed) {
   fs.mkdirSync(path.dirname(okMarker), { recursive: true });
   fs.writeFileSync(okMarker, stamp);
   console.log(`[heartbeat] ${stamp} — ok`);
+  emailAlert("credentials", "ok");
   process.exit(0);
 }
 
-console.error(
-  `[heartbeat] ${stamp} — Claude CLI credential error: ${(result.stderr || result.stdout || "").slice(0, 160)}`,
-);
+const cliError = (result.stderr || result.stdout || "").slice(0, 160);
+console.error(`[heartbeat] ${stamp} — Claude CLI credential error: ${cliError}`);
 // Only alert if it once succeeded — never having succeeded means the user doesn't use the CLI provider at all, so don't bother them
 if (fs.existsSync(okMarker)) {
   try {
@@ -89,5 +105,6 @@ if (fs.existsSync(okMarker)) {
   } catch {
     /* ignore */
   }
+  emailAlert("credentials", "fail", cliError);
 }
 process.exit(1);

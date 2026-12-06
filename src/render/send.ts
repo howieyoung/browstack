@@ -1,36 +1,16 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import nodemailer from "nodemailer";
 import { ensureArchiveToken } from "../archiveToken.js";
 import { CONFIG } from "../config.js";
 import { ui } from "../i18n.js";
 import { findCover, getCurrentIssue, issueDigest, markIssueSent } from "../issue.js";
 import { resolveContentLocale } from "../locale.js";
 import { SHARED } from "../shared/settings.js";
+import { createMailer } from "../smtp.js";
 
 /**
- * Send this issue's weekly: Gmail SMTP + app password (stored in the macOS Keychain, service: browstack-smtp).
- * Setup: Google Account → Security → 2-Step Verification → App passwords, then:
- *   security add-generic-password -s browstack-smtp -a <gmail account> -w '<16-char app password>' -U
+ * Send this issue's weekly via Gmail SMTP (app password in the Keychain, see src/smtp.ts).
  */
-
-function getSmtpPassword(): string {
-  try {
-    const pw = execFileSync("security", ["find-generic-password", "-s", "browstack-smtp", "-w"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    })
-      .replace(/\s+/g, ""); // app passwords are shown with spaces; strip them when concatenating
-    if (pw) return pw;
-  } catch {
-    // fall through
-  }
-  throw new Error(
-    "SMTP password not found. Create a Gmail app password and store it in the Keychain first:\n" +
-      `  security add-generic-password -s browstack-smtp -a ${CONFIG.email.from} -w '<app password>' -U`,
-  );
-}
 
 const issue = getCurrentIssue();
 const t = ui(resolveContentLocale().code);
@@ -62,12 +42,7 @@ const archiveButton = `<div style="text-align:center;padding:6px 40px 30px">
     </div>`;
 html = html.replace("<!--ARCHIVE_LINK-->", archiveButton);
 
-const transporter = nodemailer.createTransport({
-  host: CONFIG.email.smtp.host,
-  port: CONFIG.email.smtp.port,
-  secure: true,
-  auth: { user: CONFIG.email.from, pass: getSmtpPassword() },
-});
+const transporter = createMailer();
 
 const info = await transporter.sendMail({
   from: `Browstack <${CONFIG.email.from}>`,

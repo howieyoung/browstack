@@ -138,12 +138,24 @@ via `--experimental-require-module`, handled automatically).
 ## Troubleshooting quick answers
 
 - `claude -p` says "Not logged in" → run `claude /login` in a normal Terminal.
-- macOS notification "Browstack 出刊失敗" / heartbeat credential warning, or logs show
+- macOS notification or alert email "Browstack 出刊失敗" / heartbeat credential warning, or logs show
   "OAuth session expired and could not be refreshed" → the standalone Claude CLI token expired
   (it decays when unused). Have the user run `claude /login` in Terminal, then run
   `npm run weekly` to ship this week's issue immediately. The daily 09:37 heartbeat exists
   precisely to keep this token fresh and warn before Saturday.
+- **One or more weekly issues were missed** (outage longer than a week) → do NOT just run
+  `npm run weekly`: it covers only the trailing 7 days, so the missed weeks would be skipped.
+  Backfill each missed week as its own issue, oldest first, ending at that week's Saturday slot:
+  `npm run backfill -- --until "YYYY-MM-DD 08:17" --dry-run` (shows the issue number and window),
+  then without `--dry-run` to build, show the user `out/browstack-issue-N.html`, and only after they
+  approve rerun with `--send` (sends exactly the reviewed build and seals it). Send each week before
+  building the next. The window always starts where the last sent issue ended and spans ≤ 8 days.
 - Cover didn't change → is the OpenAI key in Keychain? (`security find-generic-password -s browstack-openai` exits 0). Otherwise SVG fallback / default cover is used.
+  If `weekly.log` shows `OpenAI Images 400 … does not exist`, the image model was retired: list what the
+  key can use (`/v1/models`, ids containing `image`) and update the model in `src/llm/image.ts`. To restore
+  covers lost to such an outage: `npx tsx src/render/cover.ts <N> --from-concept` (re-renders issue N from
+  its saved `issue-N.concept.json`). A `moderation_blocked` 400 is retried once automatically with a
+  prompt rewritten without real names.
 - Email didn't arrive → check `security find-generic-password -s browstack-smtp` exists; app
   passwords require 2-Step Verification enabled.
 - Empty issue → user needs ≥ a few days of Chrome browsing; check `npm run stats`.
@@ -158,6 +170,11 @@ via `--experimental-require-module`, handled automatically).
   resident server will fail to load better-sqlite3. To pick up new server code, **`npm run build` first**
   (the agent runs compiled `dist/`, so a kickstart alone re-runs the stale build), then
   `launchctl kickstart -k gui/$UID/com.browstack.serve`.
+- **Failure alerts** go out two ways at once: a macOS notification (every time) and an email to
+  `email.to` via `dist/tools/alert.js` (once per problem, then at most every 6 days while it lasts; a
+  recovery re-arms it; state in `data/logs/.alert-state.json`). Alerts never contain browsing data and
+  never call the LLM. Preview one without sending: `node dist/tools/alert.js credentials fail "<error>" --dry-run`.
+  Never run it without `--dry-run` just to test — that sends a real email.
 - Archive link dead / `archive:open` says the service isn't running → the receiver (`com.browstack.serve`)
   is down; the daily heartbeat also probes `/health`. Start it (`npm run serve`) or kickstart the agent.
 

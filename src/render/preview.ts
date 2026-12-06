@@ -6,6 +6,7 @@ import { ui } from "../i18n.js";
 import { findCover, getCurrentIssue, issueDigest, listIssues } from "../issue.js";
 import { resolveContentLocale } from "../locale.js";
 import { renderIssueDocument, type IssueStats } from "./issueView.js";
+import { issueWindow, toChromeTime } from "../window.js";
 import { selectIssueItems } from "./select.js";
 
 /**
@@ -14,28 +15,25 @@ import { selectIssueItems } from "./select.js";
  * The single-issue layout shares issueView with archive to keep the look consistent.
  */
 
-const CHROME_EPOCH_OFFSET_SEC = 11_644_473_600;
-const toChromeTime = (unixSec: number) => (unixSec + CHROME_EPOCH_OFFSET_SEC) * 1_000_000;
-
 const db = getDb();
-const now = Math.floor(Date.now() / 1000);
-const weekAgo = now - 7 * 86400;
-const weekChrome = toChromeTime(weekAgo);
+const win = issueWindow(); // live: trailing 7 days; backfill: the explicit past week
+const sc = toChromeTime(win.start);
+const ec = toChromeTime(win.end);
 
-const { articles, socialPosts } = selectIssueItems(weekAgo);
+const { articles, socialPosts } = selectIssueItems(win);
 const footprint = db
-  .prepare("SELECT COUNT(*) AS visits FROM visits_log WHERE visit_time > ?")
-  .get(weekChrome) as { visits: number };
+  .prepare("SELECT COUNT(*) AS visits FROM visits_log WHERE visit_time > ? AND visit_time <= ?")
+  .get(sc, ec) as { visits: number };
 const reading = db
   .prepare(
     `SELECT COUNT(DISTINCT p.id) AS pages, ROUND(SUM(v.duration_sec) / 60.0) AS minutes
        FROM visits_log v JOIN pages p ON p.id = v.page_id
-      WHERE v.visit_time > ? AND p.kind IN ('article', 'social')`,
+      WHERE v.visit_time > ? AND v.visit_time <= ? AND p.kind IN ('article', 'social')`,
   )
-  .get(weekChrome) as { pages: number; minutes: number };
+  .get(sc, ec) as { pages: number; minutes: number };
 const deviceSplit = db
-  .prepare("SELECT v.device, COUNT(*) AS n FROM visits_log v WHERE v.visit_time > ? GROUP BY v.device")
-  .all(weekChrome) as Array<{ device: string; n: number }>;
+  .prepare("SELECT v.device, COUNT(*) AS n FROM visits_log v WHERE v.visit_time > ? AND v.visit_time <= ? GROUP BY v.device")
+  .all(sc, ec) as Array<{ device: string; n: number }>;
 const mobileVisits = deviceSplit.find((d) => d.device === "mobile")?.n ?? 0;
 const totalVisits = deviceSplit.reduce((a, d) => a + d.n, 0);
 

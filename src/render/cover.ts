@@ -4,9 +4,10 @@ import { CONFIG } from "../config.js";
 import { getDb } from "../db.js";
 import { getCurrentIssue } from "../issue.js";
 import { ClaudeCliProvider } from "../llm/claudeCli.js";
-import { getImageProvider } from "../llm/image.js";
+import { getImageProvider, ImageModerationError, type ImageProvider } from "../llm/image.js";
 import { getProvider, parseJsonReply } from "../llm/provider.js";
 import { resolveContentLanguage } from "../locale.js";
+import { readInWindowSql, issueWindow } from "../window.js";
 
 /**
  * Cover generation engine: each issue produces an illustration in The New Yorker's cover art language, driven by the issue's content themes.
@@ -32,60 +33,54 @@ An intimate urban human moment: small, precise figures; solitary but warm.
 Absolutely no text, letters, numbers or logos anywhere in the artwork.
 Portrait format. Lineage: Adrian Tomine's urban observation x Malika Favre's bold negative space x Christoph Niemann's conceptual wit.`;
 
-const DAYS = 7;
-const issueNo = process.argv[2] !== undefined ? Number(process.argv[2]) : getCurrentIssue().number;
-
-const db = getDb();
-const weekAgo = Math.floor(Date.now() / 1000) - DAYS * 86400;
-const items = db
-  .prepare(
-    `SELECT topic, SUBSTR(title, 1, 80) AS title FROM pages
-      WHERE is_knowledge = 1 AND published_in IS NULL AND last_seen > ? AND topic IS NOT NULL
-      ORDER BY active_seconds_total DESC, total_duration_sec DESC LIMIT 12`,
-  )
-  .all(weekAgo) as Array<{ topic: string; title: string }>;
-
-if (items.length === 0) {
-  console.error("No knowledge content in the last 7 days to use as a cover theme; run npm run enrich first");
-  process.exit(1);
+/**
+ * Usage:
+ *   tsx src/render/cover.ts                       # current issue: art-direct from the window's reading, then render
+ *   tsx src/render/cover.ts <N>                   # same, saved as issue N
+ *   tsx src/render/cover.ts <N> --from-concept    # re-render issue N from its saved concept (no new art direction),
+ *                                                 # e.g. to restore covers lost to an image-model outage
+ */
+interface Concept {
+  concept: string;
+  image_prompt_en: string;
 }
 
-const provider = getProvider();
-console.log(`${items.length} theme materials for this issue, asking ${provider.name} to serve as art director…`);
-
-const lang = resolveContentLanguage();
-const reply = await provider.complete({
-  system:
-    "You are the cover art director for Browstack, a personal weekly digest that turns the reader's " +
-    "own browsing/reading into an issue. Your job: from this week's content, find ONE observation worth " +
-    "commenting on and turn it into a single visual metaphor. Do not collage multiple topics.",
-  prompt:
-    `This issue's topics and titles:\n${JSON.stringify(items, null, 1)}\n\n` +
-    `Fixed style spec (must not be violated):\n${ART_DIRECTION_EN}\n\n` +
-    `Output JSON: {"concept": "a concept note for the editor, <= ~60 words, written in ${lang}", ` +
-    `"image_prompt_en": "the full ENGLISH prompt for the image model — scene, composition, palette hex, ` +
-    `mood — with the style spec above fully embedded"}. Output only JSON.`,
-  maxTokens: 2048,
-});
-
-const concept = parseJsonReply<{ concept: string; image_prompt_en: string }>(reply);
+const args = process.argv.slice(2);
+const fromConcept = args.includes("--from-concept");
+const numArg = args.find((a) => !a.startsWith("--"));
+const issueNo = numArg !== undefined ? Number(numArg) : getCurrentIssue().number;
 const coversDir = path.join(CONFIG.dataDir, "..", "assets", "covers");
 fs.mkdirSync(coversDir, { recursive: true });
-fs.writeFileSync(
-  path.join(coversDir, `issue-${issueNo}.concept.json`),
-  JSON.stringify(concept, null, 2),
-);
-console.log(`\nThis issue's cover concept: ${concept.concept}\n`);
+
+let concept: Concept;
+if (fromConcept) {
+  const conceptPath = path.join(coversDir, `issue-${issueNo}.concept.json`);
+  if (numArg === undefined || !Number.isInteger(issueNo) || !fs.existsSync(conceptPath)) {
+    console.error(`--from-concept needs an issue number with a saved concept (${conceptPath})`);
+    process.exit(1);
+  }
+  concept = JSON.parse(fs.readFileSync(conceptPath, "utf8")) as Concept;
+  console.log(`Re-rendering issue ${issueNo} from its saved concept…`);
+} else {
+  concept = await artDirect();
+  fs.writeFileSync(path.join(coversDir, `issue-${issueNo}.concept.json`), JSON.stringify(concept, null, 2));
+  console.log(`\nThis issue's cover concept: ${concept.concept}\n`);
+}
 
 try {
   if (process.env.BROWSTACK_DISABLE_IMAGE) throw new Error("Image engine disabled by BROWSTACK_DISABLE_IMAGE");
   const image = getImageProvider();
   console.log(`Handing off to ${image.name} to render…`);
-  const png = await image.generate(concept.image_prompt_en);
+  const png = await renderPassingModeration(image, concept.image_prompt_en);
   const outPath = path.join(coversDir, `issue-${issueNo}.png`);
   fs.writeFileSync(outPath, png);
   console.log(`Cover complete: ${outPath}`);
 } catch (e) {
+  // Restoring a past cover is attended and explicit: report the failure instead of drawing a stand-in
+  if (fromConcept) {
+    console.error(`Cover for issue ${issueNo} not rendered: ${String(e).slice(0, 300)}`);
+    process.exit(1);
+  }
   // Fallback when no image engine key is available: draw an SVG illustration directly with the subscription AI (strongest model + high effort level)
   console.log(`Image engine did not run (${String(e).slice(0, 120)}); falling back to subscription AI to draw an SVG cover…`);
   try {
@@ -97,6 +92,66 @@ try {
   } catch (e2) {
     console.log(`SVG fallback also failed: ${String(e2).slice(0, 160)}`);
     console.log("This issue will reuse the most recent / default cover; publishing is unaffected.");
+  }
+}
+
+async function artDirect(): Promise<Concept> {
+  const db = getDb();
+  const inWindow = readInWindowSql(issueWindow(), "p");
+  const items = db
+    .prepare(
+      `SELECT p.topic, SUBSTR(p.title, 1, 80) AS title FROM pages p
+        WHERE p.is_knowledge = 1 AND p.published_in IS NULL AND ${inWindow.sql} AND p.topic IS NOT NULL
+        ORDER BY p.active_seconds_total DESC, p.total_duration_sec DESC LIMIT 12`,
+    )
+    .all(...inWindow.params) as Array<{ topic: string; title: string }>;
+
+  if (items.length === 0) {
+    console.error("No knowledge content in this issue's window to use as a cover theme; run npm run enrich first");
+    process.exit(1);
+  }
+
+  const provider = getProvider();
+  console.log(`${items.length} theme materials for this issue, asking ${provider.name} to serve as art director…`);
+
+  const lang = resolveContentLanguage();
+  const reply = await provider.complete({
+    system:
+      "You are the cover art director for Browstack, a personal weekly digest that turns the reader's " +
+      "own browsing/reading into an issue. Your job: from this week's content, find ONE observation worth " +
+      "commenting on and turn it into a single visual metaphor. Do not collage multiple topics.",
+    prompt:
+      `This issue's topics and titles:\n${JSON.stringify(items, null, 1)}\n\n` +
+      `Fixed style spec (must not be violated):\n${ART_DIRECTION_EN}\n\n` +
+      `The image prompt must not name any real company, brand, product, publication, website or person — ` +
+      `describe them generically (the image model's safety filter rejects real names).\n\n` +
+      `Output JSON: {"concept": "a concept note for the editor, <= ~60 words, written in ${lang}", ` +
+      `"image_prompt_en": "the full ENGLISH prompt for the image model — scene, composition, palette hex, ` +
+      `mood — with the style spec above fully embedded"}. Output only JSON.`,
+    maxTokens: 2048,
+  });
+  return parseJsonReply<Concept>(reply);
+}
+
+// The image model's safety filter mostly trips on real names (companies, outlets, people) or alarming
+// wording pulled in from the week's headlines; rewrite once without them and retry, keeping the art direction.
+async function renderPassingModeration(image: ImageProvider, prompt: string): Promise<Buffer> {
+  try {
+    return await image.generate(prompt);
+  } catch (e) {
+    if (!(e instanceof ImageModerationError)) throw e;
+    console.log("The image model's safety filter rejected the prompt; rewriting it without real names and retrying once…");
+    const rewritten = await getProvider().complete({
+      system: "You rewrite image-generation prompts so they pass a content safety filter without losing the art direction.",
+      prompt:
+        "The image model's safety system rejected the prompt below. Rewrite it: replace every real company, brand, " +
+        "product, publication, website and person with a generic description, and turn anything that reads as an " +
+        "attack, breach, weapon, violence or alarm into a calm visual metaphor. Keep the scene, composition, palette " +
+        "and the full style spec. Output only the rewritten prompt, nothing else.\n\n" +
+        prompt,
+      maxTokens: 2048,
+    });
+    return image.generate(rewritten.replace(/```/g, "").trim());
   }
 }
 

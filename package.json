@@ -23,6 +23,7 @@
     "email": "tsx src/render/email.ts",
     "send": "tsx src/render/email.ts && tsx src/render/send.ts",
     "weekly": "node scripts/weekly.mjs",
+    "backfill": "node scripts/backfill.mjs",
     "schedule:weekly": "node scripts/install-weekly.mjs",
     "build:ext": "node scripts/build-ext.mjs",
     "typecheck": "tsc --noEmit && tsc -p extension --noEmit",

@@ -152,9 +152,10 @@ npm run schedule:weekly -- --day 1 --hour 9    # e.g. Mondays at 09:00 (--day 0�
 - If your Mac is asleep at the scheduled time, launchd runs the job on next wake.
 - A failed cover render (e.g. missing OpenAI key) doesn't block the issue — the previous cover is reused.
 - A transient LLM failure doesn't kill the run either: classification runs in batches, each retried on its own, and a batch that still fails is skipped rather than sinking the run — the issue ships with whatever was enriched. An empty issue is never sent.
-- The schedule fires three times: Saturday primary (08:17), a same-day retry (20:17), and a next-day catch-up (Sunday 08:17). Once an issue has shipped, every later slot is an automatic no-op. A fatal failure raises a macOS notification instead of failing silently. (The third slot exists because a genuinely bad day can exhaust both same-day tries — classification is now also batched with its own retries, making that rarer, but the extra day-later chance costs nothing and needs no attention from you.)
-- A daily credential heartbeat (09:37) keeps the Claude CLI session fresh and notifies you days ahead if `claude /login` is needed again.
+- The schedule fires three times: Saturday primary (08:17), a same-day retry (20:17), and a next-day catch-up (Sunday 08:17). Once an issue has shipped, every later slot is an automatic no-op. A fatal failure raises a macOS notification and also emails you (once, then at most every 6 days while it lasts), so it never fails silently. (The third slot exists because a genuinely bad day can exhaust both same-day tries — classification is now also batched with its own retries, making that rarer, but the extra day-later chance costs nothing and needs no attention from you.)
+- A daily credential heartbeat (09:37) keeps the Claude CLI session fresh and warns you days ahead — notification plus email — if `claude /login` is needed again.
 - Built-in quality guards: extraction stubs (< 300 chars) and duplicate social posts are auto-demoted; encyclopedia/dictionary lookups never qualify.
+- Missed a week or more (e.g. the sign-in expired while you were away)? `npm run backfill` publishes each missed week as its own issue instead of merging them — see [AGENTS.md](AGENTS.md).
 - Logs: `data/logs/weekly.log`. Manual run anytime: `npm run weekly`.
 - Uninstall everything (all three agents): `for a in weekly heartbeat serve; do launchctl bootout gui/$UID/com.browstack.$a; rm ~/Library/LaunchAgents/com.browstack.$a.plist; done`
 
