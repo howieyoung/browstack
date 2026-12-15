@@ -115,7 +115,7 @@ claude /login    # once, in a terminal
 **La portada es lo que hace que cada número se sienta vivo — configúrala.** Un clon recién hecho incluye una portada por defecto (`assets/cover-default.jpg`, el arte del número inaugural), así que nunca te quedas sin portada, pero **todos los números reutilizarían la misma imagen**. Para obtener una portada *única* generada a partir de la lectura real de cada semana, necesitas dos claves:
 
 - **Un LLM** (el *director de arte*) — el Claude Code CLI o la API de Anthropic que ya configuraste en el paso 1. Lee los temas de la semana y diseña una metáfora visual + un prompt de imagen.
-- **Una clave de OpenAI** (el *renderizador*) — convierte ese prompt en la ilustración final mediante `gpt-image-1`.
+- **Una clave de OpenAI** (el *renderizador*) — convierte ese prompt en la ilustración final mediante `gpt-image-2`.
 
 Sin la clave de OpenAI, Browstack recurre a que tu **LLM de suscripción dibuje él mismo la portada como ilustración SVG** (modelo más potente, alto esfuerzo de razonamiento) — cada número sigue teniendo su portada única. El renderizador de OpenAI simplemente produce arte raster más rico. La portada por defecto incluida es solo el último recurso.
 

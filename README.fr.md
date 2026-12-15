@@ -115,7 +115,7 @@ claude /login    # once, in a terminal
 **La couverture est ce qui rend chaque numéro vivant — configurez-la.** Un clone frais inclut une couverture par défaut (`assets/cover-default.jpg`, l'art du numéro inaugural), vous n'êtes donc jamais sans couverture, mais **tous les numéros réutiliseraient la même image**. Pour obtenir une couverture *unique* générée à partir de vos lectures réelles de la semaine, il vous faut deux clés :
 
 - **Un LLM** (le *directeur artistique*) — le CLI Claude Code ou l'API Anthropic déjà configurés à l'étape 1. Il lit les thèmes de la semaine et conçoit une métaphore visuelle + un prompt d'image.
-- **Une clé OpenAI** (le *moteur de rendu*) — transforme ce prompt en illustration finale via `gpt-image-1`.
+- **Une clé OpenAI** (le *moteur de rendu*) — transforme ce prompt en illustration finale via `gpt-image-2`.
 
 Sans clé OpenAI, Browstack se replie sur votre **LLM d'abonnement qui dessine lui-même la couverture en illustration SVG** (modèle le plus puissant, effort de raisonnement élevé) — chaque numéro garde ainsi une couverture unique. Le moteur OpenAI produit simplement un art raster plus riche. La couverture par défaut incluse n'est que le dernier recours.
 

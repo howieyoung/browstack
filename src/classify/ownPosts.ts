@@ -73,7 +73,7 @@ export function socialAuthorsOf(rawUrl: string, title?: string | null): string[]
   }
 
   if (title) {
-    // "Howie Young | Facebook" — a profile or own-post page
+    // "Jane Doe | Facebook" — a profile or own-post page
     const fb = title.match(/^(.{1,60}?)\s*[|｜]\s*Facebook\s*$/i);
     if (fb?.[1]) found.push(clean(fb[1].replace(/^\(\d+\)\s*/, "")));
     // "Jane Doe (@janedoe) • Instagram photos and videos"
