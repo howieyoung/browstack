@@ -176,7 +176,8 @@ via `--experimental-require-module`, handled automatically).
   never call the LLM. Preview one without sending: `node dist/tools/alert.js credentials fail "<error>" --dry-run`.
   Never run it without `--dry-run` just to test — that sends a real email.
 - Archive link dead / `archive:open` says the service isn't running → the receiver (`com.browstack.serve`)
-  is down; the daily heartbeat also probes `/health`. Start it (`npm run serve`) or kickstart the agent.
+  is down; the daily heartbeat also probes `/health`, retrying for about a minute and a half so a Mac that
+  is still busy waking up doesn't raise a false alert. Start it (`npm run serve`) or kickstart the agent.
 
 ## Docs maintenance rule (for agents editing this repo)
 

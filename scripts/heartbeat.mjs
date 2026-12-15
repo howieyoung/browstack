@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { probeHealth } from "./probe-health.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const okMarker = path.join(repoRoot, "data", "logs", ".heartbeat-was-ok");
@@ -25,29 +26,28 @@ function emailAlert(kind, outcome, detail = "") {
   });
 }
 
-// Receiver health check: if the resident serve agent is installed but 127.0.0.1:8787 is unreachable → capture data is being lost; alert that day.
+// Receiver health check: if the resident serve agent is installed but 127.0.0.1:8787 is unreachable → the extension can only queue its captures (bounded); alert that day.
 // Users without the serve agent aren't checked (avoids daily false alarms for manual-only users).
 const servePlist = path.join(home(), "Library", "LaunchAgents", "com.browstack.serve.plist");
 if (fs.existsSync(servePlist)) {
-  let serverOk = false;
-  try {
-    // The port is tied to SHARED.serverPort in src/shared/settings.ts (both 8787); if you change the port there, change it here too.
-    const res = await fetch("http://127.0.0.1:8787/health", { signal: AbortSignal.timeout(2000) });
-    serverOk = res.ok;
-  } catch {
-    serverOk = false;
+  // The port is tied to SHARED.serverPort in src/shared/settings.ts (both 8787); if you change the port there, change it here too.
+  const health = await probeHealth("http://127.0.0.1:8787/health");
+  if (health.ok && health.attempt > 1) {
+    console.log(`[heartbeat] ${stamp} — receiver answered on attempt ${health.attempt} (before that: ${health.reason}), no alert`);
   }
-  if (!serverOk) {
-    console.error(`[heartbeat] ${stamp} — receiver service 127.0.0.1:8787 not responding`);
+  if (!health.ok) {
+    console.error(
+      `[heartbeat] ${stamp} — receiver service 127.0.0.1:8787 not responding (${health.attempt} attempts, last: ${health.reason})`,
+    );
     try {
       spawnSync("osascript", [
         "-e",
-        'display notification "Receiver service is not running — capture data may be lost. Rerun npm run schedule:weekly, or check data/logs/serve.log" with title "Browstack" sound name "Basso"',
+        'display notification "Receiver service is not responding — reading signals are queued until it is back. Check data/logs/serve.log" with title "Browstack" sound name "Basso"',
       ]);
     } catch {
       /* ignore */
     }
-    emailAlert("receiver", "fail");
+    emailAlert("receiver", "fail", health.reason);
   } else {
     emailAlert("receiver", "ok");
   }

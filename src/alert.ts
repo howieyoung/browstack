@@ -91,8 +91,9 @@ const zhTW: AlertTexts = {
   receiver: (c) => ({
     subject: c.reminder ? "Browstack 提醒：本機接收服務仍沒有回應" : "Browstack：本機接收服務沒有回應",
     text:
-      `每日檢查發現 127.0.0.1:${c.port} 的接收服務沒有回應（${c.when}）。\n` +
-      `這段期間瀏覽器擴充套件的閱讀紀錄會遺失，封存頁也打不開；週刊仍會依 Chrome 歷史照常出刊。\n\n` +
+      `每日檢查連續試了幾次，127.0.0.1:${c.port} 的接收服務都沒有回應（${c.when}）。\n` +
+      (c.detail ? `錯誤訊息：${c.detail}\n` : "") +
+      `瀏覽器擴充套件會先把閱讀紀錄排隊存在本機（最多 300 筆），服務恢復後自動補送；這段期間封存頁打不開，週刊仍會依 Chrome 歷史照常出刊。\n\n` +
       `修復方式：在終端機執行 launchctl kickstart -k gui/$UID/com.browstack.serve，詳細紀錄在 data/logs/serve.log。\n`,
   }),
 };
@@ -125,9 +126,10 @@ const en: AlertTexts = {
       ? "Browstack reminder: the local receiver is still not responding"
       : "Browstack: the local receiver is not responding",
     text:
-      `The daily check found the receiver on 127.0.0.1:${c.port} not responding (${c.when}).\n` +
-      `Meanwhile the browser extension's reading signals are lost and the archive won't open; issues still ` +
-      `publish from Chrome history.\n\n` +
+      `The daily check tried several times and the receiver on 127.0.0.1:${c.port} never responded (${c.when}).\n` +
+      (c.detail ? `Error: ${c.detail}\n` : "") +
+      `The browser extension queues its reading signals locally (up to 300) and sends them once the service is ` +
+      `back; until then the archive won't open. Issues still publish from Chrome history.\n\n` +
       `To fix, run in Terminal: launchctl kickstart -k gui/$UID/com.browstack.serve (details: data/logs/serve.log).\n`,
   }),
 };
