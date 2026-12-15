@@ -58,9 +58,10 @@ Extension ──────┘   (knowledge   (LLM      (art     (nameplate,  (
 ## Privacy principles
 
 1. **Local-first.** Parsing, filtering, ranking all happen on your machine. The extension's only network peer is `127.0.0.1`.
-2. **Filter before any cloud call.** Only extracted article text of pages classified as content ever reaches an LLM. Banking, mail, auth, and government pages never leave the machine — they are not even written to Browstack's own database.
+2. **Filter before any cloud call.** To pick out knowledge, the LLM sees the title and site name of the week's candidate pages; article text is sent only for pages that pass. Banking, mail, auth, and government pages never leave the machine — they are not even written to Browstack's own database.
 3. **Secrets live in the macOS Keychain**, not in dotfiles or env exports.
 4. **Publishing is opt-in per item.** There is no auto-publish path.
+5. **Web pages are untrusted input.** An article can hide instructions meant for the AI that summarizes it. That AI runs without any tools, so it can't run commands or touch your files and accounts, and pages that try are left out of the issue. Details in [SECURITY.md](SECURITY.md).
 
 ## Requirements
 

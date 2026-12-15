@@ -10,6 +10,9 @@ import { ClaudeCliProvider } from "./claudeCli.js";
  * Privacy constraint: callers may only pass in body text that has already passed
  * content-page classification. Sensitive/noise pages are blocked at the ingest
  * stage and never reach here.
+ *
+ * Security constraint: a provider only turns text into text. Prompts contain web pages,
+ * so no provider may give the model tools, files or network access (see untrusted.ts).
  */
 export interface LLMProvider {
   readonly name: string;
@@ -29,12 +32,4 @@ export function getProvider(): LLMProvider {
     case "ollama":
       throw new Error("OllamaProvider not yet implemented (local-model channel, reserved per decision #2)");
   }
-}
-
-// LLM replies often wrap output in a ```json fence; extract the first JSON value
-export function parseJsonReply<T>(reply: string): T {
-  const cleaned = reply.replace(/```(?:json)?/g, "").trim();
-  const start = cleaned.search(/[[{]/);
-  if (start === -1) throw new Error(`No JSON found in the reply: ${cleaned.slice(0, 120)}`);
-  return JSON.parse(cleaned.slice(start)) as T;
 }

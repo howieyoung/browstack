@@ -58,9 +58,10 @@ Extension ──────┘   (knowledge   (LLM      (art     (nameplate,  (
 ## Principes de confidentialité
 
 1. **Local d'abord.** L'analyse, le filtrage et le classement se font sur votre machine. Le seul interlocuteur réseau de l'extension est `127.0.0.1`.
-2. **Filtrer avant tout appel cloud.** Seul le texte extrait des pages classées comme contenu atteint un LLM. Les pages bancaires, e-mail, authentification et administratives ne quittent jamais la machine — elles ne sont même pas écrites dans la base de Browstack.
+2. **Filtrer avant tout appel cloud.** Pour repérer les contenus de connaissance, le LLM voit le titre et le nom du site des pages candidates de la semaine ; le texte n'est envoyé que pour les pages retenues. Les pages bancaires, e-mail, authentification et administratives ne quittent jamais la machine — elles ne sont même pas écrites dans la base de Browstack.
 3. **Les secrets vivent dans le Trousseau macOS**, pas dans les dotfiles ni les exports d'environnement.
 4. **La publication est un opt-in pièce par pièce.** Il n'existe aucune voie de publication automatique.
+5. **Les pages web sont des entrées non fiables.** Un article peut cacher des instructions destinées à l'IA qui le résume. Cette IA fonctionne sans aucun outil : elle ne peut ni exécuter de commandes ni toucher à vos fichiers ou comptes, et les pages qui s'y essaient sont écartées du numéro. Détails dans [SECURITY.md](SECURITY.md).
 
 ## Prérequis
 

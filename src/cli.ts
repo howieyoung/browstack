@@ -3,6 +3,7 @@ import { ingestChromeHistory } from "./ingest/chrome.js";
 import { classifyUrl } from "./classify/filter.js";
 import { isOwnSocialPost } from "./classify/ownPosts.js";
 import { getDb } from "./db.js";
+import { plainLine } from "./llm/reply.js";
 import {
   applyEnrichment,
   enrich,
@@ -66,6 +67,21 @@ function cmdStats(): void {
     const host = new URL(r.url).hostname;
     const signal = r.active_min > 0 ? `⚡${r.active_min} min active read` : `${r.minutes} min dwell`;
     console.log(`  [${signal}] ${r.title ?? "(untitled)"} — ${host} (${r.total_visits} visits, ${r.devices})`);
+  }
+
+  // Not silent: the reader can see what was left out, and judge whether it was right
+  const flagged = db
+    .prepare(
+      `SELECT title, url, injection_flagged_at AS at FROM pages
+        WHERE injection_flagged_at > ? ORDER BY injection_flagged_at DESC LIMIT 20`,
+    )
+    .all(Math.floor(Date.now() / 1000) - 60 * 86400) as Array<{ title: string | null; url: string; at: number }>;
+  if (flagged.length > 0) {
+    console.log("== Left out: text that tries to instruct an AI, last 60 days ==");
+    for (const r of flagged) {
+      const day = new Date(r.at * 1000).toLocaleDateString("sv-SE");
+      console.log(`  ${day}  ${plainLine(r.title, 100) ?? "(untitled)"} — ${new URL(r.url).hostname}`);
+    }
   }
 }
 
@@ -135,8 +151,8 @@ switch (cmd) {
       process.exit(1);
     }
     const records = JSON.parse(fs.readFileSync(file, "utf8")) as EnrichmentRecord[];
-    const { updated, upgraded } = applyEnrichment(records);
-    console.log(`Applied ${updated} records (${upgraded} unknowns upgraded to articles)`);
+    const { updated, upgraded, flagged } = applyEnrichment(records);
+    console.log(`Applied ${updated} records (${upgraded} unknowns upgraded to articles, ${flagged} left out)`);
     break;
   }
   default:

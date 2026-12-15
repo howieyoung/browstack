@@ -1,6 +1,8 @@
 import { getDb, setMeta } from "../db.js";
 import { getCurrentIssue } from "../issue.js";
 import { getProvider } from "../llm/provider.js";
+import { plainLine } from "../llm/reply.js";
+import { fenceWebText, UNTRUSTED_RULE } from "../llm/untrusted.js";
 import { resolveContentLanguage } from "../locale.js";
 import { issueWindow } from "../window.js";
 import { selectIssueItems, type IssueItem } from "./select.js";
@@ -80,9 +82,10 @@ const reply = await provider.complete({
     `surfaces a few of the concrete subjects/themes this week's reading circled around — name ` +
     `the real topics, fields and key concepts, so the reader instantly recognizes what they read ` +
     `and where their focus landed. Be concrete and grounded in the actual content; no vague ` +
-    `aphorisms, no forced insight, no showing off wit, and do not describe any cover image.`,
+    `aphorisms, no forced insight, no showing off wit, and do not describe any cover image.\n\n` +
+    UNTRUSTED_RULE,
   prompt:
-    `What the reader actually read this week:\n${JSON.stringify(seeds, null, 1)}\n\n` +
+    `What the reader actually read this week:\n${fenceWebText(JSON.stringify(seeds, null, 1))}\n\n` +
     `Output ONE short sentence in ${lang}, surfacing the 2–3 weightiest concrete subjects/keywords ` +
     `(most important first; you need not list them all), reading like an editor's one-line lead-in ` +
     `for this issue. Keep it to a single tight line — about 18–32 characters for CJK, or about 10–16 words ` +
@@ -98,14 +101,12 @@ function clip(s: string, max: number): string {
   return (brk > max * 0.5 ? head.slice(0, brk) : head).trim();
 }
 
-// Strip any code fences, leading/trailing quotes, and extra whitespace
-const cleaned = reply
+// Strip any code fences and leading/trailing quotes, then down to one plain line (it is also the email subject)
+const unquoted = reply
   .replace(/```/g, "")
   .trim()
-  .replace(/^[「『"']+|[」』"']+$/g, "")
-  .replace(/\s+/g, " ")
-  .trim();
-const digest = clip(cleaned, 120);
+  .replace(/^[「『"']+|[」』"']+$/g, "");
+const digest = clip(plainLine(unquoted, 1000) ?? "", 120);
 
 if (!digest) {
   console.error("Reading digest came back empty; nothing written");

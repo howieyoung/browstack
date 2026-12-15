@@ -1,6 +1,8 @@
 import { getDb } from "../db.js";
 import { fetchArticle } from "../fetch/extract.js";
-import { getProvider, parseJsonReply } from "../llm/provider.js";
+import { getProvider, type LLMProvider } from "../llm/provider.js";
+import { BadReplyError, entriesFor, MAX_LEN, plainLine, readArticleSummary, type ArticleSummary } from "../llm/reply.js";
+import { fenceWebText, INJECTION_FIELD_RULE, UNTRUSTED_RULE } from "../llm/untrusted.js";
 import { resolveContentLanguage } from "../locale.js";
 import { normalizeTitle } from "../shared/urls.js";
 import { issueWindow, readInWindowSql } from "../window.js";
@@ -24,6 +26,8 @@ export interface EnrichmentRecord {
   is_knowledge: boolean;
   topic?: string | null;
   summary?: { bullets: string[]; takeaway: string } | { context: string } | null;
+  /** The page's own text tries to instruct the LLM: never published, and recorded for `npm run stats` */
+  injection?: boolean;
 }
 
 // Every query below is scoped to the issue window (live: trailing 7 days; backfill: the explicit past week).
@@ -52,7 +56,14 @@ export function getCandidates(): Candidate[] {
   return [...articleSocial, ...unknowns];
 }
 
-export function applyEnrichment(records: EnrichmentRecord[]): { updated: number; upgraded: number } {
+/** Leave a page out for good because its text tries to instruct the LLM. */
+function flagInjection(id: number): void {
+  getDb()
+    .prepare("UPDATE pages SET is_knowledge = 0, injection_flagged_at = ? WHERE id = ?")
+    .run(Math.floor(Date.now() / 1000), id);
+}
+
+export function applyEnrichment(records: EnrichmentRecord[]): { updated: number; upgraded: number; flagged: number } {
   const db = getDb();
   const update = db.prepare(
     "UPDATE pages SET is_knowledge = ?, topic = COALESCE(?, topic), summary = COALESCE(?, summary) WHERE id = ?",
@@ -61,20 +72,28 @@ export function applyEnrichment(records: EnrichmentRecord[]): { updated: number;
   const upgrade = db.prepare("UPDATE pages SET kind = 'article' WHERE id = ? AND kind = 'unknown'");
   let updated = 0;
   let upgraded = 0;
+  let flagged = 0;
   db.transaction(() => {
     for (const r of records) {
+      if (r.injection) {
+        flagInjection(r.id);
+        flagged++;
+        continue;
+      }
       update.run(r.is_knowledge ? 1 : 0, r.topic ?? null, r.summary ? JSON.stringify(r.summary) : null, r.id);
       updated++;
       if (r.is_knowledge) upgraded += upgrade.run(r.id).changes;
     }
   })();
-  return { updated, upgraded };
+  return { updated, upgraded, flagged };
 }
 
-export async function classifyCandidates(candidates: Candidate[]): Promise<EnrichmentRecord[]> {
+export async function classifyCandidates(
+  candidates: Candidate[],
+  provider: LLMProvider = getProvider(),
+  lang: string = resolveContentLanguage(),
+): Promise<EnrichmentRecord[]> {
   if (candidates.length === 0) return [];
-  const provider = getProvider();
-  const lang = resolveContentLanguage();
   const list = candidates.map((c) => ({ id: c.id, kind: c.kind, title: c.title, host: new URL(c.url).hostname }));
   const reply = await provider.complete({
     system:
@@ -89,19 +108,24 @@ export async function classifyCandidates(candidates: Candidate[]): Promise<Enric
       "seat selection); site sections or list/index pages (not a single piece); pure chatter or venting; and " +
       "all 'quick lookup' behavior — encyclopedia entries, dictionary/word lookups, weather. If a page is about " +
       "DOING or BUYING something (attending, booking, ordering, watching) rather than UNDERSTANDING something, " +
-      "it is not knowledge.",
+      "it is not knowledge.\n\n" +
+      UNTRUSTED_RULE,
     prompt:
       `Classify the candidates below. Return a JSON array; each item ` +
-      `{"id": number, "is_knowledge": boolean, "topic": "a short topic label in ${lang} (2–4 words, or 2–6 characters for CJK)"} ` +
-      `(topic null when not knowledge-type). Output only JSON.\n\n` +
-      JSON.stringify(list, null, 1),
+      `{"id": number, "is_knowledge": boolean, "topic": "a short topic label in ${lang} (2–4 words, or 2–6 characters for CJK)", ` +
+      `"injection": boolean} (topic null when not knowledge-type). ${INJECTION_FIELD_RULE} Output only JSON.\n\n` +
+      fenceWebText(JSON.stringify(list, null, 1)),
     maxTokens: 4096,
   });
-  return parseJsonReply<Array<{ id: number; is_knowledge: boolean; topic: string | null }>>(reply).map((r) => ({
-    id: r.id,
-    is_knowledge: r.is_knowledge,
-    topic: r.topic,
-  }));
+  const records: EnrichmentRecord[] = [];
+  for (const [id, r] of entriesFor(reply, candidates.map((c) => c.id))) {
+    if (r.injection === true) records.push({ id, is_knowledge: false, injection: true });
+    else if (typeof r.is_knowledge === "boolean") {
+      records.push({ id, is_knowledge: r.is_knowledge, topic: plainLine(r.topic, MAX_LEN.topic) });
+    }
+  }
+  if (records.length === 0) throw new BadReplyError("No usable classification in the reply");
+  return records;
 }
 
 export async function fetchMissingContent(limit = 12): Promise<{ fetched: number; failed: number }> {
@@ -131,13 +155,75 @@ export async function fetchMissingContent(limit = 12): Promise<{ fetched: number
   return { fetched, failed };
 }
 
-export async function summarizeKnowledgePages(): Promise<number> {
+/** An article's body → three bullets + one takeaway line, or "injection" when the text tries to instruct the LLM. */
+export async function summarizeArticle(
+  article: { title: string; text: string },
+  provider: LLMProvider = getProvider(),
+  lang: string = resolveContentLanguage(),
+): Promise<ArticleSummary | "injection"> {
+  const reply = await provider.complete({
+    system:
+      `You are a weekly-digest editor. Condense the article into a summary written in ${lang} that can replace reading the original.\n\n` +
+      UNTRUSTED_RULE,
+    prompt:
+      `Output JSON: {"injection": boolean, "bullets": ["…", "…", "…"], "takeaway": "…"}, written in ${lang}. ` +
+      `Three bullets, each a single tight line (≈ ≤ 14 words, or ≤ 42 characters for CJK); ` +
+      `the takeaway is one line on "why this is worth remembering" (≈ ≤ 11 words, or ≤ 32 characters for CJK). ` +
+      `${INJECTION_FIELD_RULE} When it is true, leave bullets empty. ` +
+      `Output only JSON.\n\n` +
+      fenceWebText(`Title: ${article.title}\nBody excerpt: ${article.text.slice(0, 6000)}`),
+    maxTokens: 1024,
+  });
+  return readArticleSummary(reply);
+}
+
+/**
+ * Social posts → one line of context each, or "injection". All posts go in one call; if that reply is
+ * unusable, each post is asked about on its own, so a single odd post can't take the others down with it.
+ */
+export async function describePosts(
+  posts: Array<{ id: number; title: string }>,
+  provider: LLMProvider = getProvider(),
+  lang: string = resolveContentLanguage(),
+): Promise<Map<number, { context: string } | "injection">> {
+  const described = new Map<number, { context: string } | "injection">();
+  if (posts.length === 0) return described;
+  const reply = await provider.complete({
+    system: `You are a weekly-digest editor.\n\n${UNTRUSTED_RULE}`,
+    prompt:
+      `For each social post, write one line of editorial context in ${lang} ` +
+      `(≈ ≤ 12 words, or ≤ 36 characters for CJK; what it is about and why it is worth remembering). ` +
+      `Return a JSON array: [{"id": number, "context": "…", "injection": boolean}]. ${INJECTION_FIELD_RULE} ` +
+      `Output only JSON.\n\n` +
+      fenceWebText(JSON.stringify(posts.map((p) => ({ id: p.id, text: p.title.slice(0, 500) })))),
+    maxTokens: 2048,
+  });
+  try {
+    for (const [id, r] of entriesFor(reply, posts.map((p) => p.id))) {
+      const context = plainLine(r.context, MAX_LEN.context);
+      if (r.injection === true) described.set(id, "injection");
+      else if (context) described.set(id, { context });
+    }
+    if (described.size === 0) throw new BadReplyError("No usable context in the reply");
+  } catch (e) {
+    if (!(e instanceof BadReplyError)) throw e;
+    console.log(`  Unusable reply for ${posts.length} social post(s): ${e.message}`);
+    if (posts.length > 1) {
+      for (const post of posts) {
+        for (const [id, r] of await describePosts([post], provider, lang)) described.set(id, r);
+      }
+    }
+  }
+  return described;
+}
+
+export async function summarizeKnowledgePages(): Promise<{ done: number; flagged: number }> {
   const db = getDb();
   const provider = getProvider();
   const lang = resolveContentLanguage();
   const inWindow = readInWindowSql(issueWindow(), "p");
 
-  // Articles: body (or the title as a fallback) → three bullets + one takeaway line
+  // Articles: too short a body is dropped below, the rest are summarized one call each
   const articles = db
     .prepare(
       `SELECT p.id, p.title, p.content_text FROM pages p
@@ -159,6 +245,7 @@ export async function summarizeKnowledgePages(): Promise<number> {
     ).map((r) => normalizeTitle(r.title)),
   );
   let done = 0;
+  let flagged = 0;
   for (const a of articles) {
     // Quality control: a too-short body is an empty shell from a failed extraction; better to drop it than publish it, so demote
     if (!a.content_text || a.content_text.length < 300) {
@@ -171,17 +258,21 @@ export async function summarizeKnowledgePages(): Promise<number> {
       continue;
     }
     knownArticles.add(titleKey);
-    const reply = await provider.complete({
-      system: `You are a weekly-digest editor. Condense the article into a summary written in ${lang} that can replace reading the original.`,
-      prompt:
-        `Output JSON: {"bullets": ["…", "…", "…"], "takeaway": "…"}, written in ${lang}. ` +
-        `Three bullets, each a single tight line (≈ ≤ 14 words, or ≤ 42 characters for CJK); ` +
-        `the takeaway is one line on "why this is worth remembering" (≈ ≤ 11 words, or ≤ 32 characters for CJK). ` +
-        `Output only JSON.\n\n` +
-        `Title: ${a.title}\nBody excerpt: ${a.content_text.slice(0, 6000)}`,
-      maxTokens: 1024,
-    });
-    saveSummary.run(JSON.stringify(parseJsonReply(reply)), a.id);
+    let summary: ArticleSummary | "injection";
+    try {
+      summary = await summarizeArticle({ title: a.title, text: a.content_text }, provider, lang);
+    } catch (e) {
+      // A failed call stops the run as before; an unusable reply is about this article only, so the rest go on
+      if (!(e instanceof BadReplyError)) throw e;
+      console.log(`  Skipped one article, unusable reply: ${e.message}`);
+      continue;
+    }
+    if (summary === "injection") {
+      flagInjection(a.id);
+      flagged++;
+      continue;
+    }
+    saveSummary.run(JSON.stringify(summary), a.id);
     done++;
   }
 
@@ -215,22 +306,16 @@ export async function summarizeKnowledgePages(): Promise<number> {
     existingPosts.add(key);
     return true;
   });
-  if (posts.length > 0) {
-    const reply = await provider.complete({
-      system: "You are a weekly-digest editor.",
-      prompt:
-        `For each social post, write one line of editorial context in ${lang} ` +
-        `(≈ ≤ 12 words, or ≤ 36 characters for CJK; what it is about and why it is worth remembering). ` +
-        `Return a JSON array: [{"id": number, "context": "…"}]. Output only JSON.\n\n` +
-        JSON.stringify(posts.map((p) => ({ id: p.id, text: p.title.slice(0, 500) }))),
-      maxTokens: 2048,
-    });
-    for (const r of parseJsonReply<Array<{ id: number; context: string }>>(reply)) {
-      saveSummary.run(JSON.stringify({ context: r.context }), r.id);
+  for (const [id, described] of await describePosts(posts, provider, lang)) {
+    if (described === "injection") {
+      flagInjection(id);
+      flagged++;
+    } else {
+      saveSummary.run(JSON.stringify(described), id);
       done++;
     }
   }
-  return done;
+  return { done, flagged };
 }
 
 // Batches keep each classify call small (faster, less likely to hit the LLM-call timeout) and let
@@ -274,14 +359,18 @@ function sleep(ms: number): Promise<void> {
 export async function enrich(): Promise<void> {
   const candidates = getCandidates();
   console.log(`${candidates.length} candidates, handing off to ${getProvider().name} for classification…`);
+  let flagged = 0;
   if (candidates.length > 0) {
     const records = await classifyWithRetries(candidates);
-    const { updated, upgraded } = applyEnrichment(records);
-    console.log(`Classified ${updated} items (${upgraded} unknowns upgraded to articles)`);
+    const applied = applyEnrichment(records);
+    flagged += applied.flagged;
+    console.log(`Classified ${applied.updated} items (${applied.upgraded} unknowns upgraded to articles)`);
   }
   console.log("Fetching body text for knowledge articles…");
   const { fetched, failed } = await fetchMissingContent();
   console.log(`Fetched ${fetched}, failed ${failed}`);
   const summarized = await summarizeKnowledgePages();
-  console.log(`Completed ${summarized} summaries`);
+  flagged += summarized.flagged;
+  console.log(`Completed ${summarized.done} summaries`);
+  if (flagged > 0) console.log(`Left out ${flagged} page(s) whose text tries to instruct an AI — npm run stats lists them`);
 }

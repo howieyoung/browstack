@@ -54,6 +54,18 @@ if [ -f src/captureSecret.ts ]; then
   fi
 fi
 
+# The LLM reads web pages, so it must run without tools, MCP servers or the user's own setup (src/llm/claudeCli.ts)
+for f in src/llm/claudeCli.ts scripts/heartbeat.mjs; do
+  if grep -qF '"--tools", "", "--strict-mcp-config", "--safe-mode"' "$f"; then
+    echo "✓ claude runs without tools: $f"
+  else
+    echo "✗ GATE FAILED: $f must run claude with --tools \"\" --strict-mcp-config --safe-mode"
+    fail=1
+  fi
+done
+deny "claude is never given tools or looser permissions" \
+  'dangerously-skip-permissions|bypassPermissions|acceptEdits|["'\''`]--(allowed-?tools|mcp-config|permission-mode)' src/ scripts/*.mjs
+
 # Personal data files must never be committed to version control
 tracked="$(git ls-files -- data/ out/ assets/covers/ src/shared/userConfig.ts 2>/dev/null || true)"
 if [ -n "$tracked" ]; then

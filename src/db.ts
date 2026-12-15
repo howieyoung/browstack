@@ -109,6 +109,8 @@ function migrate(db: Database.Database): void {
   // Published in issue N (marked at close-out): once published, content is never selected again,
   // avoiding the self-loop of "read your own newsletter → content gets recommended again next week"
   addColumn("published_in", "published_in INTEGER");
+  // When enrich left this page out because its text tries to instruct the LLM (unix seconds; `npm run stats` lists them)
+  addColumn("injection_flagged_at", "injection_flagged_at INTEGER");
 }
 
 /**

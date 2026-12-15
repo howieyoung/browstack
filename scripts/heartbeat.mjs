@@ -97,7 +97,9 @@ function checkLoginExpiry() {
   emailAlert("expiry", "fail", when);
 }
 
-const result = spawnSync("claude", ["-p"], {
+// Same flags as the pipeline's own calls (ISOLATION_ARGS in src/llm/claudeCli.ts): a CLI that can't run them is
+// noticed today rather than on publishing day, and the check doesn't load the user's CLAUDE.md and tools every day.
+const result = spawnSync("claude", ["-p", "--tools", "", "--strict-mcp-config", "--safe-mode"], {
   input: "reply ok",
   env,
   encoding: "utf8",
