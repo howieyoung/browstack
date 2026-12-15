@@ -13,8 +13,9 @@ import path from "node:path";
  * depend on the LLM, which is often the thing that broke.
  */
 
-export type AlertKind = "credentials" | "issue" | "receiver";
-export const ALERT_KINDS: readonly AlertKind[] = ["credentials", "issue", "receiver"];
+/** "expiry" is the one early warning: the sign-in still works but runs out within a week. */
+export type AlertKind = "credentials" | "expiry" | "issue" | "receiver";
+export const ALERT_KINDS: readonly AlertKind[] = ["credentials", "expiry", "issue", "receiver"];
 
 export interface AlertEntry {
   lastSentAt?: number;
@@ -22,8 +23,12 @@ export interface AlertEntry {
 }
 export type AlertState = Partial<Record<AlertKind, AlertEntry>>;
 
-/** 6 days, not 7: the weekly slot recurs every 7 days give or take seconds, and its reminder must not slip a week. */
-export const REMIND_AFTER_SEC = 6 * 86400;
+/**
+ * 6 days, not 7: the weekly slot recurs every 7 days give or take seconds, and its reminder must not slip a week.
+ * The hour off absorbs the same jitter in the daily check, so day 6 really is day 6 — for a sign-in warned about
+ * a week ahead, that is the last reminder before it expires.
+ */
+export const REMIND_AFTER_SEC = 6 * 86400 - 3600;
 
 export function shouldSendAlert(entry: AlertEntry | undefined, nowSec: number): boolean {
   if (entry?.lastSentAt === undefined) return true; // first failure ever
@@ -80,6 +85,16 @@ const zhTW: AlertTexts = {
       `2. 確認：echo hi | claude -p 有回應\n` +
       `3. 已經錯過出刊的話：執行 npm run weekly 立即補出本週；錯過一週以上，依 AGENTS.md 用 npm run backfill 逐週補刊。\n`,
   }),
+  expiry: (c) => ({
+    subject: c.reminder
+      ? `Browstack 提醒：Claude 登入即將到期（${c.detail}）`
+      : `Browstack：Claude 登入將在 ${c.detail} 到期`,
+    text:
+      `Claude CLI 的登入會在 ${c.detail} 到期。現在一切正常，但到期後每週的自動出刊會失敗，每天的檢查也沒辦法幫你延長。\n\n` +
+      `請在到期前重新登入：\n` +
+      `1. 在終端機執行：claude /login\n` +
+      `2. 執行 claude auth status，確認 loginExpiresAt 已經往後延\n`,
+  }),
   issue: (c) => ({
     subject: c.reminder ? "Browstack 提醒：本週刊號又沒有寄出" : "Browstack：本週刊號沒有寄出",
     text:
@@ -91,8 +106,9 @@ const zhTW: AlertTexts = {
   receiver: (c) => ({
     subject: c.reminder ? "Browstack 提醒：本機接收服務仍沒有回應" : "Browstack：本機接收服務沒有回應",
     text:
-      `每日檢查發現 127.0.0.1:${c.port} 的接收服務沒有回應（${c.when}）。\n` +
-      `這段期間瀏覽器擴充套件的閱讀紀錄會遺失，封存頁也打不開；週刊仍會依 Chrome 歷史照常出刊。\n\n` +
+      `每日檢查連續試了幾次，127.0.0.1:${c.port} 的接收服務都沒有回應（${c.when}）。\n` +
+      (c.detail ? `錯誤訊息：${c.detail}\n` : "") +
+      `瀏覽器擴充套件會先把閱讀紀錄排隊存在本機（最多 300 筆），服務恢復後自動補送；這段期間封存頁打不開，週刊仍會依 Chrome 歷史照常出刊。\n\n` +
       `修復方式：在終端機執行 launchctl kickstart -k gui/$UID/com.browstack.serve，詳細紀錄在 data/logs/serve.log。\n`,
   }),
 };
@@ -111,6 +127,17 @@ const en: AlertTexts = {
       `3. If an issue was already missed: npm run weekly ships this week now; for more than one missed week, ` +
       `backfill week by week with npm run backfill (see AGENTS.md).\n`,
   }),
+  expiry: (c) => ({
+    subject: c.reminder
+      ? `Browstack reminder: Claude sign-in is about to expire (${c.detail})`
+      : `Browstack: Claude sign-in expires ${c.detail}`,
+    text:
+      `The Claude CLI sign-in expires ${c.detail}. Everything works for now, but after that every weekly issue ` +
+      `will fail, and the daily check can't extend it for you.\n\n` +
+      `Sign in again before then:\n` +
+      `1. In Terminal run: claude /login\n` +
+      `2. Run claude auth status and check that loginExpiresAt has moved\n`,
+  }),
   issue: (c) => ({
     subject: c.reminder ? "Browstack reminder: this week's issue wasn't sent again" : "Browstack: this week's issue wasn't sent",
     text:
@@ -125,9 +152,10 @@ const en: AlertTexts = {
       ? "Browstack reminder: the local receiver is still not responding"
       : "Browstack: the local receiver is not responding",
     text:
-      `The daily check found the receiver on 127.0.0.1:${c.port} not responding (${c.when}).\n` +
-      `Meanwhile the browser extension's reading signals are lost and the archive won't open; issues still ` +
-      `publish from Chrome history.\n\n` +
+      `The daily check tried several times and the receiver on 127.0.0.1:${c.port} never responded (${c.when}).\n` +
+      (c.detail ? `Error: ${c.detail}\n` : "") +
+      `The browser extension queues its reading signals locally (up to 300) and sends them once the service is ` +
+      `back; until then the archive won't open. Issues still publish from Chrome history.\n\n` +
       `To fix, run in Terminal: launchctl kickstart -k gui/$UID/com.browstack.serve (details: data/logs/serve.log).\n`,
   }),
 };

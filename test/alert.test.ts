@@ -14,6 +14,7 @@ import {
   type AlertKind,
   type AlertState,
 } from "../src/alert.js";
+import { loginWarningDue } from "../scripts/claude-login.mjs";
 
 /**
  * The email alert exists because a notification banner was missed for 15 days. It must reach the
@@ -52,7 +53,24 @@ test("while it stays broken, a reminder goes out every 6 days", () => {
   const t = at("2026-03-01T09:37:00Z");
   const daily = Array.from({ length: 13 }, (_, i): [number, "fail"] => [t + i * DAY, "fail"]);
   assert.deepEqual(replay("credentials", daily), [t, t + 6 * DAY, t + 12 * DAY]);
-  assert.equal(REMIND_AFTER_SEC, 6 * DAY);
+  assert.ok(REMIND_AFTER_SEC > 5 * DAY && REMIND_AFTER_SEC <= 6 * DAY);
+});
+
+test("a sign-in about to expire: one email a week ahead, one within the last day", () => {
+  // Daily check at 09:37, a few seconds early or late each day; the sign-in runs out on day 7 at 21:31
+  const expiry = at("2026-03-29T21:31:00Z");
+  const jitter = [5, 2, 6, 1, 4, 3, 0, 2, 5];
+  const checks = jitter.map((j, i) => at("2026-03-21T09:37:00Z") + i * DAY + j);
+  const events = checks.map((t): [number, "ok" | "fail"] => [t, loginWarningDue(expiry, t) ? "fail" : "ok"]);
+  const sent = replay("expiry", events);
+  assert.equal(sent.length, 2);
+  assert.ok(expiry - sent[0]! > 6 * DAY);
+  assert.ok(expiry - sent[1]! > 0 && expiry - sent[1]! < DAY);
+});
+
+test("signing in again re-arms the expiry warning for next time", () => {
+  const t = at("2026-03-23T09:37:00Z");
+  assert.deepEqual(replay("expiry", [[t, "fail"], [t + DAY, "ok"], [t + 2 * DAY, "fail"]]), [t, t + 2 * DAY]);
 });
 
 test("a two-week outage: 5 emails instead of 21 silent banners", () => {
@@ -114,6 +132,12 @@ test("messages carry the fix, in the reader's language, with English as the fall
   assert.match(ja.subject, /this week's issue wasn't sent/);
   assert.match(ja.text, /"enrich" stage/);
   assert.match(ja.text, /npm run backfill/);
+
+  for (const localeCode of ["zh-TW", "en"]) {
+    const expiry = alertMessage("expiry", { ...base, localeCode, detail: "2026-03-29 21:31" });
+    assert.match(expiry.subject, /2026-03-29 21:31/);
+    assert.match(expiry.text, /claude \/login/);
+  }
 
   const receiver = alertMessage("receiver", { ...base, localeCode: "en" });
   assert.match(receiver.text, /127\.0\.0\.1:8787/);

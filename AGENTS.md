@@ -139,10 +139,12 @@ via `--experimental-require-module`, handled automatically).
 
 - `claude -p` says "Not logged in" → run `claude /login` in a normal Terminal.
 - macOS notification or alert email "Browstack 出刊失敗" / heartbeat credential warning, or logs show
-  "OAuth session expired and could not be refreshed" → the standalone Claude CLI token expired
-  (it decays when unused). Have the user run `claude /login` in Terminal, then run
-  `npm run weekly` to ship this week's issue immediately. The daily 09:37 heartbeat exists
-  precisely to keep this token fresh and warn before Saturday.
+  "OAuth session expired and could not be refreshed" → the standalone Claude CLI sign-in expired.
+  It has an expiry date of its own (`loginExpiresAt` in `claude auth status`) that daily use does not
+  push back. Have the user run `claude /login` in Terminal, then run `npm run weekly` to ship this
+  week's issue immediately. The daily 09:37 heartbeat warns from a week before that date.
+- Banner or log says "hit your weekly limit" → the Claude quota is used up, not the sign-in. It lifts by
+  itself at the time shown; signing in again doesn't help. The heartbeat raises a banner but no email.
 - **One or more weekly issues were missed** (outage longer than a week) → do NOT just run
   `npm run weekly`: it covers only the trailing 7 days, so the missed weeks would be skipped.
   Backfill each missed week as its own issue, oldest first, ending at that week's Saturday slot:
@@ -176,7 +178,8 @@ via `--experimental-require-module`, handled automatically).
   never call the LLM. Preview one without sending: `node dist/tools/alert.js credentials fail "<error>" --dry-run`.
   Never run it without `--dry-run` just to test — that sends a real email.
 - Archive link dead / `archive:open` says the service isn't running → the receiver (`com.browstack.serve`)
-  is down; the daily heartbeat also probes `/health`. Start it (`npm run serve`) or kickstart the agent.
+  is down; the daily heartbeat also probes `/health`, retrying for about a minute and a half so a Mac that
+  is still busy waking up doesn't raise a false alert. Start it (`npm run serve`) or kickstart the agent.
 
 ## Docs maintenance rule (for agents editing this repo)
 
