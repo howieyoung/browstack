@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 import { CONFIG } from "./config.js";
 
 /**
@@ -25,7 +25,7 @@ export function getSmtpPassword(): string {
   );
 }
 
-export function createMailer(): nodemailer.Transporter {
+export function createMailer(): Transporter {
   return nodemailer.createTransport({
     host: CONFIG.email.smtp.host,
     port: CONFIG.email.smtp.port,

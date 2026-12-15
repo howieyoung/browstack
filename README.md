@@ -114,7 +114,7 @@ claude /login    # once, in a terminal
 **The cover is what makes each issue feel alive — set this up.** A fresh clone ships with a bundled default cover (`assets/cover-default.jpg`, the inaugural issue's art) so you're never cover-less, but **every issue would reuse that same image**. To get a *unique* cover generated from each week's actual reading, you need two keys:
 
 - **An LLM** (the *art director*) — the Claude Code CLI or Anthropic API you already set up in step 1. It reads the week's topics and designs one visual metaphor + an image prompt.
-- **An OpenAI key** (the *renderer*) — turns that prompt into the finished illustration via `gpt-image-1`.
+- **An OpenAI key** (the *renderer*) — turns that prompt into the finished illustration via `gpt-image-2`.
 
 Without the OpenAI key, Browstack falls back to having your **subscription LLM draw the cover itself as an SVG illustration** (strongest model, high reasoning effort) — every issue still gets a unique cover. The OpenAI renderer simply produces richer raster art. The bundled default cover is only the last resort.
 
