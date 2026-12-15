@@ -128,7 +128,7 @@ const weeklyCalendar = `<key>StartCalendarInterval</key>
     </dict>
   </array>`;
 
-// Heartbeat: a tiny daily claude call keeps the CLI credentials fresh, alerting via Notification Center before they expire
+// Heartbeat: a tiny daily claude call checks the CLI still answers, and warns a week before its sign-in expires
 const heartbeatLabel = "com.browstack.heartbeat";
 const heartbeatCalendar = `<key>StartCalendarInterval</key>
   <dict>
@@ -192,7 +192,7 @@ installAgent(
 const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const hh = (h) => String(h).padStart(2, "0");
 console.log(`Scheduled: auto-publish every ${dayNames[day]} at ${hh(hour)}:${hh(minute)} (${hh(retryHour)}:${hh(minute)} same-day retry + ${dayNames[catchUpDay]} ${hh(hour)}:${hh(minute)} next-day catch-up, both auto-skipped on success)`);
-console.log(`heartbeat: keeps the Claude CLI credentials fresh every day at 09:37, notifies on expiry (auto-skipped if the CLI isn't installed)`);
+console.log(`heartbeat: checks the Claude CLI every day at 09:37 and warns a week before its sign-in expires (auto-skipped if the CLI isn't installed)`);
 console.log(`receiver: resident on 127.0.0.1:8787 (starts at login, auto-restarts on crash)`);
 console.log(`plist: ${weeklyPlistPath}`);
 console.log(`logs: ${logDir}/{weekly,heartbeat,serve}.log`);

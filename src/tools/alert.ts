@@ -15,9 +15,9 @@ import { CONFIG } from "../config.js";
  * Email side of the failure alerts, called by scripts/heartbeat.mjs and scripts/weekly.mjs next to
  * their macOS notification:
  *
- *   node dist/tools/alert.js <credentials|issue|receiver> ok              # it works again: next failure alerts at once
- *   node dist/tools/alert.js <credentials|issue|receiver> fail [detail]   # email unless already alerted recently
- *   … fail [detail] --dry-run                                            # print the email instead of sending it
+ *   node dist/tools/alert.js <credentials|expiry|issue|receiver> ok              # it works again: next failure alerts at once
+ *   node dist/tools/alert.js <credentials|expiry|issue|receiver> fail [detail]   # email unless already alerted recently
+ *   … fail [detail] --dry-run                                                     # print the email instead of sending it
  *
  * Always exits 0: an alert that can't be sent (no SMTP password, offline) is logged, never allowed to
  * break the heartbeat or the weekly run that called it.
