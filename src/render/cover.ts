@@ -5,7 +5,9 @@ import { getDb } from "../db.js";
 import { getCurrentIssue } from "../issue.js";
 import { ClaudeCliProvider } from "../llm/claudeCli.js";
 import { getImageProvider, ImageModerationError, type ImageProvider } from "../llm/image.js";
-import { getProvider, parseJsonReply } from "../llm/provider.js";
+import { getProvider } from "../llm/provider.js";
+import { BadReplyError, parseJsonReply, plainLine } from "../llm/reply.js";
+import { fenceWebText, UNTRUSTED_RULE } from "../llm/untrusted.js";
 import { resolveContentLanguage } from "../locale.js";
 import { readInWindowSql, issueWindow } from "../window.js";
 
@@ -119,9 +121,10 @@ async function artDirect(): Promise<Concept> {
     system:
       "You are the cover art director for Browstack, a personal weekly digest that turns the reader's " +
       "own browsing/reading into an issue. Your job: from this week's content, find ONE observation worth " +
-      "commenting on and turn it into a single visual metaphor. Do not collage multiple topics.",
+      "commenting on and turn it into a single visual metaphor. Do not collage multiple topics.\n\n" +
+      UNTRUSTED_RULE,
     prompt:
-      `This issue's topics and titles:\n${JSON.stringify(items, null, 1)}\n\n` +
+      `This issue's topics and titles:\n${fenceWebText(JSON.stringify(items, null, 1))}\n\n` +
       `Fixed style spec (must not be violated):\n${ART_DIRECTION_EN}\n\n` +
       `The image prompt must not name any real company, brand, product, publication, website or person — ` +
       `describe them generically (the image model's safety filter rejects real names).\n\n` +
@@ -130,7 +133,13 @@ async function artDirect(): Promise<Concept> {
       `mood — with the style spec above fully embedded"}. Output only JSON.`,
     maxTokens: 2048,
   });
-  return parseJsonReply<Concept>(reply);
+  const parsed = parseJsonReply<Partial<Record<keyof Concept, unknown>> | null>(reply);
+  const concept = plainLine(parsed?.concept, 600);
+  const imagePrompt = parsed?.image_prompt_en;
+  if (!concept || typeof imagePrompt !== "string" || !imagePrompt.trim()) {
+    throw new BadReplyError("Cover concept without a concept note or image prompt");
+  }
+  return { concept, image_prompt_en: imagePrompt.slice(0, 8000) };
 }
 
 // The image model's safety filter mostly trips on real names (companies, outlets, people) or alarming

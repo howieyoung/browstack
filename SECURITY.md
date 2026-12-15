@@ -1,7 +1,8 @@
 # Security Policy
 
 Browstack turns your own Chrome browsing history into a private weekly digest.
-Everything runs locally; your browsing data never leaves your machine. Because the
+Your history, the database and the archive stay on your machine; what is sent out, and
+to whom, is listed under [What leaves your machine](#what-leaves-your-machine). Because the
 project is open source, its security rests entirely on design that is safe **even
 though an attacker can read every line of this code** — not on anything being secret.
 
@@ -14,6 +15,20 @@ Please report security issues **privately** to **howie@protico.io**.
 Do **not** open a public GitHub issue with a working proof-of-concept — every user
 runs a resident local server, so a public exploit puts the whole user base at risk
 before a fix ships. We'll acknowledge and work with you on a coordinated disclosure.
+
+## What leaves your machine
+
+There is no Browstack server and no telemetry. Data goes only to the services you set up:
+
+| To | What |
+| --- | --- |
+| Your LLM (Claude CLI or Anthropic API) | Title and site name of the week's candidate pages, to decide which are knowledge; up to 6,000 characters of text for articles that pass; topics, titles and key points for the cover idea and the reading digest |
+| OpenAI (only if you add a key) | The cover's image prompt, which the LLM writes from the week's topics |
+| Gmail | The finished issue and failure alerts, to your own address |
+| The article's own site | A plain page request, without your cookies, when the extension hasn't captured the text |
+
+Banking, mail, sign-in and government pages are recognized by address, never stored and never
+sent. That list can't be complete: add your own sites to `noiseHosts` in `userConfig.ts`.
 
 ## Threat model — what is and isn't protected
 
@@ -44,10 +59,28 @@ before a fix ships. We'll acknowledge and work with you on a coordinated disclos
    must not be weakened. The email link only works **on the same Mac while the receiver
    is running** — it is a dead link on a phone or any other device, by design.
 
+5. **Web pages are hostile input to the LLM.** A page you read can contain text, even
+   invisible text, written to instruct the AI that summarizes it. Whether it does can only
+   be found out by reading it, and no detector is complete, so the design assumes some of
+   it gets through:
+   - The LLM **has no tools**: it can't run commands, open files, browse, or reach any
+     connected service, and it isn't given your `CLAUDE.md`, memory or settings. Text in,
+     text out.
+   - Page text is fenced off with a random id and declared to be data. Invisible characters
+     are removed first.
+   - A page that tries to instruct the AI is left out of the issue. `npm run stats` lists
+     what was left out.
+   - Replies are checked: only the requested fields, only for the pages that were submitted,
+     with length limits and without URLs. An unusable reply costs that page, not the issue.
+
+   What remains possible: a page that gets past all this can distort its own summary, or
+   influence how pages classified in the same call are judged. It can't reach your files,
+   accounts or other data.
+
 ## Security invariants (enforced in CI)
 
 Changes to security-critical files (`src/server.ts`, `src/shared/settings.ts`,
-`src/fetch/extract.ts`, `.gitignore`, and the archive modules) require a code-owner
+`src/fetch/extract.ts`, `src/llm/claudeCli.ts`, `.gitignore`, and the archive modules) require a code-owner
 review, and CI asserts the invariants below. Please do not "simplify" past them:
 
 - The server binds `127.0.0.1` only — never `0.0.0.0` or a configurable address.
@@ -58,6 +91,8 @@ review, and CI asserts the invariants below. Please do not "simplify" past them:
 - `POST /capture` requires `Content-Type: application/json`.
 - `jsdom` parses hostile page HTML with inert defaults — never `runScripts` or
   `resources: "usable"`.
+- The Claude CLI always runs with `--tools "" --strict-mcp-config --safe-mode` — never with
+  tools, MCP servers or looser permissions, whatever the prompt.
 
 ## Operational note
 
