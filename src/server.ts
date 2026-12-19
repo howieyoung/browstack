@@ -8,8 +8,8 @@ import { checkCaptureSecret, getCaptureSecretCached } from "./captureSecret.js";
 import { classifyUrl } from "./classify/filter.js";
 import { isOwnSocialPost } from "./classify/ownPosts.js";
 import { getDb, hardenPerms } from "./db.js";
-import { findCover } from "./issue.js";
 import { renderArchiveIndex, renderIssuePage } from "./render/archive.js";
+import { coverCopy } from "./render/coverCopy.js";
 import { SHARED } from "./shared/settings.js";
 import { normalizeUrl } from "./shared/urls.js";
 
@@ -278,13 +278,13 @@ export function createBrowstackServer(
           const auth = authorize(req, url, getToken());
           if (auth === "deny") return sendJson(403, { ok: false });
           if (typeof auth === "object") return sendRedirect(res, auth.redirectTo, auth.cookieValue);
-          if (isIndex) return sendHtml(res, 200, renderArchiveIndex());
+          if (isIndex) return sendHtml(res, 200, await renderArchiveIndex());
           if (issuesMatch) {
             const page = renderIssuePage(Number(issuesMatch[1]));
             return page ? sendHtml(res, 200, page) : sendJson(404, { ok: false });
           }
-          const cover = findCover(Number(coversMatch![1]), { exactOnly: true });
-          return cover ? sendCover(res, cover) : sendJson(404, { ok: false });
+          const cover = await coverCopy(Number(coversMatch![1]));
+          return cover ? sendCover(res, cover.file) : sendJson(404, { ok: false });
         }
       }
 

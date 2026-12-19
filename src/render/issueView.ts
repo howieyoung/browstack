@@ -94,6 +94,10 @@ function renderSocial(socialPosts: IssueItem[], t: UIStrings): string {
 }
 
 const STYLE = `
+  @view-transition { navigation: auto; }
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  }
   :root {
     --paper: #faf6ee; --paper-deep: #f1ebdd; --ink: #211c15; --muted: #8d8474;
     --accent: #b5361c; --rule: #d9d2c2;

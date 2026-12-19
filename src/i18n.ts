@@ -41,6 +41,15 @@ export interface UIStrings {
   statusEditing: string;
   coverAlt: (n: number) => string;
   archiveFooter: string;
+  // cover wall captions: they sit under a cover about 175px wide, so the short form of each label
+  archiveEmpty: string;
+  dateRange: (start: number, end: number) => string;
+  countTotal: (n: number) => string;
+  countDeep: (n: number) => string;
+  countSocial: (n: number) => string;
+  duration: (minutes: number) => string;
+  readFor: (duration: string) => string;
+  listSeparator: string;
   // issue №0's special title
   inauguralTitle: string;
   // email
@@ -48,6 +57,25 @@ export interface UIStrings {
   emailArchiveCaption: string;
   emailSubject: (n: number, title: string, digest: string | null) => string;
 }
+
+// Compact dates for the cover wall: "5/3–5/10", or day first where that is the custom
+const numericRange = (dayFirst: boolean) => (start: number, end: number) =>
+  [start, end]
+    .map((sec) => {
+      const d = new Date(sec * 1000);
+      const md = [d.getMonth() + 1, d.getDate()];
+      return (dayFirst ? md.reverse() : md).join("/");
+    })
+    .join("–");
+
+// Hours and minutes, leaving out whichever is zero ("5 小時", not "5 小時 0 分")
+const hoursMinutes = (hour: string, minute: string, gap = "") => (minutes: number) =>
+  [
+    minutes >= 60 ? `${Math.floor(minutes / 60)}${hour}` : "",
+    minutes % 60 || minutes < 60 ? `${minutes % 60}${minute}` : "",
+  ]
+    .filter(Boolean)
+    .join(gap);
 
 const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -90,6 +118,18 @@ const en: UIStrings = {
   statusEditing: "In progress",
   coverAlt: (n) => `Issue ${n} cover`,
   archiveFooter: "YOUR DATA NEVER LEFT THIS MACHINE · PUBLISHED FOR AN AUDIENCE OF ONE",
+  archiveEmpty: "No issues yet. Once your first one is made, its cover will appear here.",
+  dateRange: (start, end) => {
+    const [a, b] = [start, end].map((sec) => new Date(sec * 1000));
+    const from = `${MONTHS_EN[a.getMonth()]} ${a.getDate()}`;
+    return a.getMonth() === b.getMonth() ? `${from}–${b.getDate()}` : `${from}–${MONTHS_EN[b.getMonth()]} ${b.getDate()}`;
+  },
+  countTotal: (n) => `${n} ${n === 1 ? "item" : "items"}`,
+  countDeep: (n) => `Deep ${n}`,
+  countSocial: (n) => `Social ${n}`,
+  duration: hoursMinutes("h", "m", " "),
+  readFor: (d) => `${d} of reading`,
+  listSeparator: ", ",
   inauguralTitle: "Inaugural Preview",
   emailArchiveButton: "Open your archive in the browser →",
   emailArchiveCaption: "Opens on this Mac while Browstack is running",
@@ -138,6 +178,14 @@ const zhTW: UIStrings = {
   statusEditing: "編輯中",
   coverAlt: (n) => `第 ${n} 期封面插畫`,
   archiveFooter: "資料未離開這台機器 · PUBLISHED FOR AN AUDIENCE OF ONE",
+  archiveEmpty: "還沒有刊物。第一期做好之後，封面就會出現在這裡。",
+  dateRange: numericRange(false),
+  countTotal: (n) => `共 ${n} 則`,
+  countDeep: (n) => `深讀 ${n}`,
+  countSocial: (n) => `迴響 ${n}`,
+  duration: hoursMinutes(" 小時", " 分", " "),
+  readFor: (d) => `閱讀 ${d}`,
+  listSeparator: "，",
   inauguralTitle: "創刊預覽號",
   emailArchiveButton: "在瀏覽器開啟你的典藏 →",
   emailArchiveCaption: "在這台 Mac 上、Browstack 服務運行時開啟",
@@ -183,6 +231,14 @@ const ja: UIStrings = {
   statusEditing: "編集中",
   coverAlt: (n) => `第${n}号の表紙`,
   archiveFooter: "あなたのデータはこの端末から一切外に出ていません · PUBLISHED FOR AN AUDIENCE OF ONE",
+  archiveEmpty: "まだ号がありません。最初の号ができると、ここに表紙が並びます。",
+  dateRange: numericRange(false),
+  countTotal: (n) => `計 ${n} 件`,
+  countDeep: (n) => `精読 ${n}`,
+  countSocial: (n) => `残響 ${n}`,
+  duration: hoursMinutes("時間", "分"),
+  readFor: (d) => `読書時間 ${d}`,
+  listSeparator: "、",
   inauguralTitle: "創刊プレビュー",
   emailArchiveButton: "ブラウザでアーカイブを開く →",
   emailArchiveCaption: "Browstackの起動中に、このMacで開きます",
@@ -228,6 +284,14 @@ const ko: UIStrings = {
   statusEditing: "편집 중",
   coverAlt: (n) => `제${n}호 표지`,
   archiveFooter: "당신의 데이터는 이 기기를 떠나지 않았습니다 · 단 한 명의 독자를 위해 발행됨",
+  archiveEmpty: "아직 발행된 호가 없습니다. 첫 호가 완성되면 표지가 여기에 나타납니다.",
+  dateRange: numericRange(false),
+  countTotal: (n) => `총 ${n}건`,
+  countDeep: (n) => `깊이 ${n}`,
+  countSocial: (n) => `울림 ${n}`,
+  duration: hoursMinutes("시간", "분", " "),
+  readFor: (d) => `읽은 시간 ${d}`,
+  listSeparator: ", ",
   inauguralTitle: "창간 미리보기",
   emailArchiveButton: "브라우저에서 아카이브 열기 →",
   emailArchiveCaption: "Browstack이 실행 중일 때 이 Mac에서 열립니다",
@@ -273,6 +337,14 @@ const es: UIStrings = {
   statusEditing: "En curso",
   coverAlt: (n) => `Portada del número ${n}`,
   archiveFooter: "TUS DATOS NUNCA SALIERON DE ESTE EQUIPO · PUBLICADO PARA UN PÚBLICO DE UNO",
+  archiveEmpty: "Todavía no hay números. Cuando esté listo el primero, su portada aparecerá aquí.",
+  dateRange: numericRange(true),
+  countTotal: (n) => `${n} en total`,
+  countDeep: (n) => `Fondo ${n}`,
+  countSocial: (n) => `Ecos ${n}`,
+  duration: hoursMinutes("h", "m", " "),
+  readFor: (d) => `${d} de lectura`,
+  listSeparator: ", ",
   inauguralTitle: "Avance inaugural",
   emailArchiveButton: "Abre tu archivo en el navegador →",
   emailArchiveCaption: "Se abre en este Mac mientras Browstack está en ejecución",
@@ -318,6 +390,14 @@ const fr: UIStrings = {
   statusEditing: "En cours",
   coverAlt: (n) => `Couverture du numéro ${n}`,
   archiveFooter: "VOS DONNÉES N'ONT JAMAIS QUITTÉ CETTE MACHINE · UN JOURNAL POUR UN LECTEUR UNIQUE",
+  archiveEmpty: "Aucun numéro pour l'instant. Dès que le premier sera prêt, sa couverture apparaîtra ici.",
+  dateRange: numericRange(true),
+  countTotal: (n) => `${n} au total`,
+  countDeep: (n) => `Fond ${n}`,
+  countSocial: (n) => `Échos ${n}`,
+  duration: hoursMinutes("h", "m", " "),
+  readFor: (d) => `${d} de lecture`,
+  listSeparator: ", ",
   inauguralTitle: "Numéro inaugural",
   emailArchiveButton: "Ouvrir vos archives dans le navigateur →",
   emailArchiveCaption: "S'ouvre sur ce Mac tant que Browstack est actif",
