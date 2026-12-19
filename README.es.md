@@ -5,9 +5,9 @@
 **Browser + Substack** — convierte tu propio historial de navegación en un digest semanal personal, bellamente diseñado y con la privacidad como prioridad, entregado en tu bandeja de entrada como un auténtico newsletter.
 
 <p align="center">
-  <img src="docs/images/sample-cover.jpg" width="420" alt="Portada de muestra generada por el motor, en la tradición ilustrada de The New Yorker" />
+  <img src="docs/images/sample-cover.jpg" width="420" alt="Portada de muestra generada por el motor: unas pocas formas grandes y planas de color, como un cartel serigrafiado" />
   <br/>
-  <em>Cada número recibe una portada recién generada en la tradición ilustrada de The New Yorker,<br/>inspirada en lo que realmente leíste esa semana.</em>
+  <em>Cada número recibe una portada recién generada, dibujada como un cartel de grandes formas planas de color<br/>e inspirada en lo que realmente leíste esa semana.</em>
 </p>
 
 ## Por qué
@@ -51,7 +51,7 @@ Extension ──────┘   (knowledge   (LLM      (art     (nameplate,  (
 - **Extensión (MV3)** — cuenta los segundos de lectura *activa* (pestaña visible + interacción reciente) y captura el texto del artículo en el momento en que lo lees, incluso tras muros de login. Habla **solo con `127.0.0.1`** — nada sale jamás de tu máquina.
 - **Classify** — regla dura: el contenido que no es de conocimiento nunca entra en el número, por mucho que te quedaras — cotilleos, loterías, compras/promociones, horarios de cine y venta/reserva de entradas, inscripciones a eventos y búsquedas rápidas. Todo lo que tiene que ver con *hacer o comprar* en lugar de *entender* queda fuera. Las páginas sensibles (banca, correo, autenticación, servicios públicos) ni siquiera se almacenan.
 - **Enrich** — un LLM escribe tres puntos + una conclusión por artículo, y una línea de contexto editorial por publicación social — **en el idioma en que realmente lees** (detectado automáticamente; anúlalo con `contentLanguage` en `userConfig.ts`).
-- **Cover** — un director de arte LLM destila la semana en una única metáfora visual, y un motor de imagen la pinta bajo una dirección artística fija (gouache plano, paleta limitada, generoso espacio negativo — sin texto en la obra).
+- **Cover** — un director de arte LLM destila la semana en una única metáfora visual, y un motor de imagen la pinta bajo una dirección artística fija (unas pocas formas grandes y planas de color, paleta limitada, generoso espacio negativo — sin texto en la obra).
 - **Render & send** — cabecera de revista (número №, rango de fechas, logotipo, lema), resúmenes agrupados por tema, estadísticas semanales y un **digest de lectura** de una línea con los temas de la semana (que además se convierte en el asunto del correo). Cada pieza muestra **cuánto tiempo la leíste esa semana** — la razón por la que fue elegida. Enviado por tu propio Gmail SMTP con la portada incrustada como adjunto CID.
 - **Sin bucle de autoalimentación** — al enviarse un número, sus piezas quedan selladas (`published_in`) y no pueden reaparecer, aunque las revisites desde el propio digest.
 
