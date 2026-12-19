@@ -13,8 +13,8 @@ personal weekly digest (a "personal New Yorker"), delivered to their inbox. Pipe
 via launchd. The history, database and archive stay on the machine; the only data that leaves goes to the
 services the user sets up (LLM, optional OpenAI covers, their own Gmail — listed in `SECURITY.md`).
 
-Each issue carries a one-line **reading digest** of the week's themes (issue epigraph, archive-card
-subtitle, and email subject). The weekly email links to a browsable **archive** served by the resident
+Each issue carries a one-line **reading digest** of the week's themes (issue epigraph, archive
+headline, and email subject). The weekly email links to a browsable **archive** served by the resident
 receiver on `127.0.0.1:8787` (`npm run archive:open`). Generated content follows the language the user
 reads (auto-detected; `contentLanguage` in `userConfig.ts` overrides); the fixed UI is localized en/zh-TW.
 
