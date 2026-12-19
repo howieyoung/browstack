@@ -5,9 +5,9 @@
 **Browser + Substack** — transformez votre propre historique de navigation en un digest hebdomadaire personnel, magnifiquement mis en page et respectueux de la vie privée, livré dans votre boîte mail comme une véritable newsletter.
 
 <p align="center">
-  <img src="docs/images/sample-cover.jpg" width="420" alt="Couverture d'exemple générée par le moteur, dans la tradition illustrée du New Yorker" />
+  <img src="docs/images/sample-cover.jpg" width="420" alt="Couverture d'exemple générée par le moteur : quelques grands aplats de couleur, comme une affiche sérigraphiée" />
   <br/>
-  <em>Chaque numéro reçoit une couverture fraîchement générée dans la tradition illustrée du New Yorker,<br/>inspirée de ce que vous avez réellement lu cette semaine-là.</em>
+  <em>Chaque numéro reçoit une couverture fraîchement générée, dessinée comme une affiche aux grands aplats de couleur<br/>et inspirée de ce que vous avez réellement lu cette semaine-là.</em>
 </p>
 
 ## Pourquoi
@@ -51,7 +51,7 @@ Extension ──────┘   (knowledge   (LLM      (art     (nameplate,  (
 - **Extension (MV3)** — compte les secondes de lecture *active* (onglet visible + interaction récente) et capture le texte de l'article au moment où vous le lisez, y compris derrière les murs de connexion. Ne parle **qu'à `127.0.0.1`** — rien ne quitte jamais votre machine.
 - **Classify** — règle stricte : le contenu qui n'est pas de la connaissance n'entre jamais dans le numéro, quel que soit le temps passé — potins, loteries, shopping/promos, horaires de cinéma et billetterie/réservation, inscriptions à des événements, et recherches éclair. Tout ce qui relève de *faire ou acheter* plutôt que de *comprendre* est écarté. Les pages sensibles (banque, e-mail, authentification, services publics) ne sont même jamais stockées.
 - **Enrich** — un LLM rédige trois points + une conclusion par article, et une ligne de contexte éditorial par publication sociale — **dans la langue que vous lisez réellement** (détectée automatiquement ; à remplacer via `contentLanguage` dans `userConfig.ts`).
-- **Cover** — un directeur artistique LLM distille la semaine en une seule métaphore visuelle, puis un moteur d'image la peint sous une direction artistique fixe (gouache plate, palette limitée, généreux espace négatif — aucun texte dans l'œuvre).
+- **Cover** — un directeur artistique LLM distille la semaine en une seule métaphore visuelle, puis un moteur d'image la peint sous une direction artistique fixe (quelques grands aplats de couleur, palette limitée, généreux espace négatif — aucun texte dans l'œuvre).
 - **Render & send** — bandeau de magazine (numéro №, période, logotype, devise), résumés groupés par thème, statistiques hebdomadaires, et un **digest de lecture** d'une ligne sur les thèmes de la semaine (qui devient aussi l'objet de l'e-mail). Chaque pièce affiche **combien de temps vous l'avez lue cette semaine-là** — la raison de sa sélection. Envoyé via votre propre Gmail SMTP avec la couverture intégrée en pièce jointe CID.
 - **Pas de boucle d'auto-alimentation** — une fois un numéro envoyé, ses pièces sont scellées (`published_in`) et ne peuvent jamais réapparaître, même si vous les relisez depuis le digest lui-même.
 

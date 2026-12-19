@@ -5,9 +5,9 @@
 **Browser + Substack** — turn your own browsing history into a beautifully designed, privacy-first personal weekly digest, delivered to your inbox like a real newsletter.
 
 <p align="center">
-  <img src="docs/images/sample-cover.jpg" width="420" alt="Sample engine-generated cover in The New Yorker illustration tradition" />
+  <img src="docs/images/sample-cover.jpg" width="420" alt="Sample engine-generated cover: a few large, flat color shapes, like a silkscreened poster" />
   <br/>
-  <em>Every issue gets a freshly generated cover in The New Yorker illustration tradition,<br/>themed on what you actually read that week.</em>
+  <em>Every issue gets a freshly generated cover, drawn like a bold, flat silkscreen poster<br/>and themed on what you actually read that week.</em>
 </p>
 
 ## Why
@@ -51,7 +51,7 @@ Extension ──────┘   (knowledge   (LLM      (art     (nameplate,  (
 - **Extension (MV3)** — counts *active* reading seconds (tab visible + recent interaction) and captures article text at the moment you read it, including behind login walls. Talks **only to `127.0.0.1`** — nothing ever leaves your machine.
 - **Classify** — hard rule: non-knowledge content never makes the issue, no matter how long you lingered — gossip, lotteries, shopping/promos, movie showtimes & ticketing/booking, event signups, and quick lookups. Anything about *doing or buying* rather than *understanding* is out. Sensitive pages (banking, mail, auth, government services) are never even stored.
 - **Enrich** — an LLM writes three bullets + one takeaway per article, and a one-line editorial context per social post — **in the language you actually read** (auto-detected; override with `contentLanguage` in `userConfig.ts`).
-- **Cover** — an LLM art director distills the week into a single visual metaphor, then an image engine renders it under a fixed art direction (flat gouache, limited palette, generous negative space — no text in the art).
+- **Cover** — an LLM art director distills the week into a single visual metaphor, then an image engine renders it under a fixed art direction (a few large, flat color shapes, limited palette, generous negative space — no text in the art).
 - **Render & send** — magazine nameplate (issue №, date range, wordmark, tagline), topic-grouped summaries, weekly stats, and a one-line **reading digest** of the week's themes (it also becomes the email subject). Every item shows **how long you read it that week** — the reason it was picked. Sent via your own Gmail SMTP with the cover inlined as a CID attachment.
 - **No self-feeding loop** — once an issue is sent, its items are sealed (`published_in`) and can never reappear, even if you revisit them from the digest itself.
 
