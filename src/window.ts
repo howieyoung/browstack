@@ -19,8 +19,11 @@ export interface IssueWindow {
 }
 
 export const LIVE_WINDOW_DAYS = 7;
-/** A backfilled issue is one week; a little slack absorbs schedule jitter, anything longer is a mistake. */
-export const MAX_BACKFILL_DAYS = 8;
+/**
+ * Hard limit for an explicit window, so two weeks are never merged into one issue. A backfilled week is held to
+ * 8 days by scripts/backfill.mjs; only the first issue after an early close runs longer (scripts/live-window.mjs).
+ */
+export const MAX_WINDOW_DAYS = 13;
 
 const CHROME_EPOCH_OFFSET_SEC = 11_644_473_600;
 
@@ -50,8 +53,8 @@ export function issueWindow(
   }
   if (end <= start) throw new Error("Issue window end must be after its start");
   if (end > nowSec) throw new Error("A backfill window cannot end in the future");
-  if (end - start > MAX_BACKFILL_DAYS * 86400) {
-    throw new Error(`A backfill window covers one week at most (${MAX_BACKFILL_DAYS} days); backfill week by week`);
+  if (end - start > MAX_WINDOW_DAYS * 86400) {
+    throw new Error(`An issue window covers at most ${MAX_WINDOW_DAYS} days; publish missed weeks one by one`);
   }
   return { start, end, backfill: true };
 }
