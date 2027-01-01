@@ -157,6 +157,10 @@ via `--experimental-require-module`, handled automatically).
   then without `--dry-run` to build, show the user `out/browstack-issue-N.html`, and only after they
   approve rerun with `--send` (sends exactly the reviewed build and seals it). Send each week before
   building the next. The window always starts where the last sent issue ended and spans ≤ 8 days.
+- **Closing an issue off-schedule** (e.g. on December 31, so the new year starts clean) → import the latest
+  history, then use the same `backfill` steps with `--until` set to the closing time (for a whole day use
+  `23:59:59`; `00:00` prints the next day's date on the issue). The next scheduled run then starts where that
+  issue ended instead of reaching back 7 days (`scripts/live-window.mjs`), so it is shorter than usual.
 - Cover didn't change → is the OpenAI key in Keychain? (`security find-generic-password -s browstack-openai` exits 0). Otherwise SVG fallback / default cover is used.
   If `weekly.log` shows `OpenAI Images 400 … does not exist`, the image model was retired: list what the
   key can use (`/v1/models`, ids containing `image`) and update the model in `src/llm/image.ts`. To restore
