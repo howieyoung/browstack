@@ -22,7 +22,7 @@ import { createRequire } from "node:module";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
-const MAX_DAYS = 8; // keep in step with MAX_BACKFILL_DAYS in src/window.ts
+const MAX_DAYS = 8; // one week plus slack for schedule jitter; src/window.ts has the hard limit
 
 function fail(message) {
   console.error(`[backfill] ${message}`);

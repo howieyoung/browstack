@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { windowAfterEarlyClose } from "./live-window.mjs";
+import { planRun } from "./live-window.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
@@ -44,14 +44,19 @@ try {
   const db = new Database(path.join(repoRoot, "data", "browstack.db"), { readonly: true });
   const row = db.prepare("SELECT MAX(sent_at) AS t FROM issues").get();
   const last = db
-    .prepare("SELECT week_end FROM issues WHERE sent_at IS NOT NULL ORDER BY number DESC LIMIT 1")
+    .prepare("SELECT week_start, week_end FROM issues WHERE sent_at IS NOT NULL ORDER BY number DESC LIMIT 1")
     .get();
   db.close();
   if (row?.t && Date.now() / 1000 - row.t < 26 * 3600) {
     console.log("[weekly] Already published successfully within the last 26 hours, skipping this run (idempotency guard for the retry slot)");
     process.exit(0);
   }
-  windowEnv = windowAfterEarlyClose(last?.week_end, Math.floor(Date.now() / 1000));
+  const plan = planRun(last, Math.floor(Date.now() / 1000));
+  if (plan.skip) {
+    console.log("[weekly] The last issue was closed early and there isn't a week to cover yet; the next run will start where it ended");
+    process.exit(0);
+  }
+  windowEnv = plan.env;
 } catch {
   /* DB doesn't exist yet (fresh install) → run as usual */
 }
@@ -90,7 +95,7 @@ function run(label, entry, entryArgs = [], { tolerate = false } = {}) {
 console.log(`[weekly] Browstack issue run started — ${new Date().toString()}`);
 if (windowEnv.BROWSTACK_WINDOW_START) {
   const from = new Date(windowEnv.BROWSTACK_WINDOW_START * 1000).toLocaleString("sv-SE").slice(0, 16);
-  console.log(`[weekly] The previous issue closed early; this one starts where it ended (${from})`);
+  console.log(`[weekly] The previous issue closed early; this one starts right after it (${from})`);
 }
 run("ingest", "cli.js", ["ingest"]);
 // An occasional enrich failure (LLM timeout, etc.) doesn't kill the whole issue: content enriched earlier this week can still publish;
